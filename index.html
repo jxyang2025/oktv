@@ -300,6 +300,16 @@
       background: rgba(8, 22, 48, 0.78);
       overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
     }
+    .poster .progress {
+      position: absolute; right: 6px; top: 6px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 600;
+      border-radius: 8px;
+      color: #F4FBFF;
+      background: rgba(46, 155, 255, 0.88);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
     .poster .name {
       margin-top: 8px;
       font-size: 14px;
@@ -1008,13 +1018,26 @@
           var pic = item.vodPic || "";
           var remark = item.vodRemarks || "";
           var url = item.episodeUrl || "";
+          var key = String(item.key || "");
+          var sep = key.indexOf("@@@");
+          var siteKey = sep > 0 ? key.slice(0, sep) : "";
+          var vodId = sep > 0 ? key.slice(sep + 3) : "";
+          var pos = Number(item.position);
+          var dur = Number(item.duration);
+          var percent = (isFinite(pos) && isFinite(dur) && pos > 0 && dur > 0)
+            ? Math.min(100, Math.max(1, Math.round(pos / dur * 100))) : 0;
           var first = escapeHtml(name.charAt(0));
           var thumb = pic
             ? '<img src="' + escapeHtml(res(pic)) + '" alt="" referrerpolicy="no-referrer">'
             : '<div class="ph">' + first + '</div>';
           var badge = remark ? '<span class="badge">' + escapeHtml(remark) + "</span>" : "";
-          html += '<article class="poster" tabindex="0" data-url="' + escapeHtml(url) + '" data-name="' + escapeHtml(name) + '">' +
-            '<div class="thumb">' + thumb + badge + "</div>" +
+          var progress = percent ? '<span class="progress">' + percent + "%</span>" : "";
+          html += '<article class="poster" tabindex="0" data-url="' + escapeHtml(url) +
+            '" data-name="' + escapeHtml(name) +
+            '" data-site-key="' + escapeHtml(siteKey) +
+            '" data-vod-id="' + escapeHtml(vodId) +
+            '" data-pic="' + escapeHtml(pic) + '">' +
+            '<div class="thumb">' + thumb + badge + progress + "</div>" +
             '<div class="name">' + escapeHtml(name) + "</div>" +
             "</article>";
         });
@@ -1024,8 +1047,15 @@
           function open() {
             var url = card.getAttribute("data-url") || "";
             var name = card.getAttribute("data-name") || "";
-            if (url && nativeReady && window.fm && fm.play) {
-              try { Promise.resolve(fm.play(url, name, {})).catch(function () { toast("续播失败，已打开收藏页"); fm.openKeep && fm.openKeep(); }); }
+            var siteKey = card.getAttribute("data-site-key") || "";
+            var vodId = card.getAttribute("data-vod-id") || "";
+            var pic = card.getAttribute("data-pic") || "";
+            function fail() { toast("续播失败，已打开收藏页"); if (window.fm && fm.openKeep) fm.openKeep(); }
+            if (siteKey && vodId && nativeReady && window.fm && fm.vod) {
+              try { Promise.resolve(fm.vod(siteKey, vodId, name, pic)).catch(fail); }
+              catch (e) { toast("续播失败"); }
+            } else if (url && nativeReady && window.fm && fm.play) {
+              try { Promise.resolve(fm.play(url, name, {})).catch(fail); }
               catch (e) { toast("续播失败"); }
             } else if (nativeReady && window.fm && fm.openKeep) {
               try { fm.openKeep(); } catch (e) {}
@@ -1051,13 +1081,8 @@
         try {
           Promise.resolve(fm.history()).then(function (list) {
             if (!list || !list.length) { renderHistory([]); return; }
-            var filtered = [];
-            list.forEach(function (item) {
-              var pos = Number(item.position);
-              var dur = Number(item.duration);
-              if (!isNaN(pos) && !isNaN(dur) && dur > 0 && pos >= 0 && pos / dur >= 0.02 && pos / dur <= 0.95) {
-                filtered.push(item);
-              }
+            var filtered = list.filter(function (item) {
+              return item && (item.vodName || item.episodeUrl || item.key);
             });
             renderHistory(filtered.slice(0, 20));
           }).catch(function () { renderHistory([]); });
