@@ -58,7 +58,7 @@ https://github.com/user-attachments/assets/984c274f-8a9b-4857-b641-d251e061f5cc
 
 **普通用户想把 WebHome 自定义首页接入 App 使用**：先看 [光影TV WebHome 首页使用说明](webhome-devkit/docs/光影TV-WebHome首页使用说明.md)，含站点注入配置、TMDB/Nostr 推荐位、换一批、首页内配置 TMDB Key 和常见问题。光影TV 专属首页已上线 `https://jxyang2025.github.io/oktv/`。
 
-WebHome 主页、扩展、模板、示例和 AI skills 统一放在 [webhome-devkit/](webhome-devkit/) （附 [独立 CNB 仓库](https://cnb.cool/fish2035/ext)）：
+WebHome 主页、扩展、模板、示例和 AI skills 统一放在 [webhome-devkit/](webhome-devkit/)：
 
 - 扩展脚本开发指南见 [webhome-devkit/README.md](webhome-devkit/README.md)。
 - 扩展示例见 [webhome-devkit/examples/extensions/](webhome-devkit/examples/extensions/)。
@@ -67,10 +67,6 @@ WebHome 主页、扩展、模板、示例和 AI skills 统一放在 [webhome-dev
 - AI 编程客户端如何接入和复用 Skills,见 [webhome-devkit/skills/](webhome-devkit/skills/)。
 
 配置文件和示例 HTML 放在同一服务器目录时,`homePage` 可直接写相对路径。
-
-社区内容:
-
-- [网友自制分享](https://github.com/fish2018/webhtv/issues/13)
 
 ## 构建
 
@@ -124,8 +120,8 @@ yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
 clone 仓库后直接打 debug 包：
 
 ```bash
-git clone https://github.com/fish2018/webhtv.git
-cd webhtv
+git clone https://github.com/jxyang2025/oktv.git
+cd oktv
 printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
 bash gradlew :app:assembleMobileArm64_v8aDebug :app:assembleLeanbackArmeabi_v7aDebug :app:assembleLeanbackArm64_v8aDebug
 ```
@@ -339,7 +335,7 @@ RELEASE_KEY_PASSWORD     # 可选,key password 与 store password 不同时配�
 CNB_TOKEN                # 可选，CNB 镜像令牌；仅存 GitHub Secret，需仓库读写权限
 ```
 
-CNB 可选镜像默认目标为 `https://cnb.cool/fish2035/webhtv-release.git`,仓库标识为 `fish2035/webhtv-release`。`CNB Release Sync` 手动补同步时可通过输入参数临时指定其他仓库。同步脚本只会在 CNB 镜像仓库内将 JSON 改写为 `https://cnb.cool/<slug>/-/releases/download/<tag>/<apk>`；GitHub Release 中的 JSON 仍指向 GitHub。
+CNB 可选镜像默认目标为 `https://cnb.cool/jxyang2025/oktv-release.git`,仓库标识为 `jxyang2025/oktv-release`。这是占位默认值,需你先在 CNB 创建同名仓库并配置 `CNB_TOKEN` 才能启用;不启用时不受影响。`CNB Release Sync` 手动补同步时可通过输入参数临时指定其他仓库。同步脚本只会在 CNB 镜像仓库内将 JSON 改写为 `https://cnb.cool/<slug>/-/releases/download/<tag>/<apk>`；GitHub Release 中的 JSON 仍指向 GitHub。
 
 GitHub Actions 正式发布必须配置签名 secrets,否则会直接失败,避免使用 runner 临时 debug key 生成无法覆盖安装的 APK。
 
