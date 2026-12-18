@@ -68,7 +68,7 @@ for apk in "${apks[@]}"; do
   layer_digest="sha256:$(sha256sum "$apk" | awk '{print $1}')"
   size="$(stat -c '%s' "$apk")"
   manifest_digest="$(oras push \
-    --artifact-type application/vnd.webhtv.apk.v1 \
+    --artifact-type application/vnd.guangying.apk.v1 \
     --annotation "org.opencontainers.image.title=$filename" \
     --annotation "org.opencontainers.image.version=$release_tag" \
     --format go-template='{{.digest}}' \
