@@ -42,8 +42,8 @@ import com.github.catvod.crawler.SpiderDebug;
 
 public class SettingEnhanceActivity extends BaseActivity {
 
-    private static final String URL_GITHUB = "https://github.com/fish2018/webhtv";
-    private static final String URL_CNB = "https://cnb.cool/fish2035/ext";
+    private static final String URL_GITHUB = "https://github.com/jxyang2025/oktv";
+    private static final String URL_CNB = "https://cnb.cool/jxyang2025/oktv-release";
 
     private ActivitySettingEnhanceBinding mBinding;
 
