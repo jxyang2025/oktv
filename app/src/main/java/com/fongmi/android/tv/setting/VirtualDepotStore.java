@@ -101,11 +101,31 @@ public class VirtualDepotStore {
         Config.find(url(depot.getId()), depot.getName(), VodConfig.VOD).save();
     }
 
+    /** Interface-url fingerprint used to merge duplicate lines across repositories. */
+    public static String apiKey(Site site) {
+        if (site == null) return "";
+        String api = Config.normalize(site.getApi());
+        if (!api.isEmpty()) return "api:" + api;
+        return "site:" + Config.normalize(site.getJar()) + "|" + site.getKey();
+    }
+
+    /** Drop lines that share the same interface url, keeping the first occurrence. */
+    public static List<Site> dedup(List<Site> sites) {
+        List<Site> result = new ArrayList<>();
+        if (sites == null) return result;
+        Set<String> seen = new LinkedHashSet<>();
+        for (Site site : sites) {
+            if (site == null || site.isEmpty()) continue;
+            if (seen.add(apiKey(site))) result.add(site);
+        }
+        return result;
+    }
+
     /** Resolve sites for VodConfig when loading a virtual:// config. */
     public static List<Site> getSites(String url) {
         VirtualDepot depot = getByUrl(url);
         if (depot == null) return new ArrayList<>();
-        List<Site> sites = depot.filteredSites();
+        List<Site> sites = dedup(depot.filteredSites());
         switch (depot.getSortMode()) {
             case VirtualDepot.SORT_HEALTH:
                 sortByHealth(sites, depot);
