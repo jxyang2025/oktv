@@ -16,7 +16,11 @@ import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.bean.Update;
 import com.fongmi.android.tv.databinding.DialogUpdateBinding;
 import com.fongmi.android.tv.impl.UpdateListener;
+import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.update.GithubProxy;
+import com.fongmi.android.tv.update.UpdateSource;
 import com.fongmi.android.tv.utils.AppVersion;
+import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.FileUtil;
 import com.fongmi.android.tv.utils.MarkdownText;
 import com.fongmi.android.tv.utils.ResUtil;
@@ -78,11 +82,22 @@ public class UpdateDialog extends BaseAlertDialog {
     @Override
     protected void initView() {
         binding.progress.setMax(100);
+        binding.downloadSourceGroup.check(GithubProxy.DIRECT.equals(Setting.getUpdateGithubProxy()) ? R.id.sourceOfficial : R.id.sourceCn);
+        if (!UpdateSource.GITHUB.equals(Setting.getUpdateSource())) Setting.putUpdateSource(UpdateSource.GITHUB);
         render();
     }
 
     @Override
     protected void initEvent() {
+        binding.downloadSourceGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (!isChecked) return;
+            boolean official = checkedId == R.id.sourceOfficial;
+            String proxy = official ? GithubProxy.DIRECT : "ghfast";
+            if (!proxy.equals(Setting.getUpdateGithubProxy())) Setting.putUpdateGithubProxy(proxy);
+            Setting.putUpdateSource(UpdateSource.GITHUB);
+            Notify.show(getString(R.string.update_download_source_switched,
+                    getString(official ? R.string.update_download_source_official : R.string.update_download_source_cn)));
+        });
         binding.close.setOnClickListener(this::close);
         binding.stableItem.setOnClickListener(view -> toggle(Update.CHANNEL_STABLE));
         binding.betaItem.setOnClickListener(view -> toggle(Update.CHANNEL_BETA));
@@ -320,6 +335,7 @@ public class UpdateDialog extends BaseAlertDialog {
         binding.betaItem.setEnabled(false);
         binding.stableConfirm.setEnabled(false);
         binding.betaConfirm.setEnabled(false);
+        binding.downloadSourceGroup.setEnabled(false);
         binding.cancel.setEnabled(true);
         binding.close.setVisibility(View.GONE);
         binding.progressPanel.setVisibility(View.VISIBLE);
