@@ -1,7 +1,7 @@
 <resources xmlns:xliff="http://schemas.android.com/apk/res-auto">
 
     <!-- App -->
-    <string name="app_name">影视</string>
+    <string name="app_name">光影TV</string>
 
     <!-- Live -->
     <string name="live_pass">密码</string>
@@ -1536,4 +1536,35 @@
 
     <string name="player_audio_badge_queue">队列</string>
     <string name="player_audio_repeat">循环</string>
+
+    <!-- 虚拟仓库 -->
+    <string name="vd_title">虚拟仓库</string>
+    <string name="vd_name_hint">仓库名称（可选）</string>
+    <string name="vd_summary">已选 %1$d 条线路 · 筛选：%2$s</string>
+    <string name="vd_sort_label">排序方式</string>
+    <string name="vd_sort_default">默认</string>
+    <string name="vd_sort_health">流畅度</string>
+    <string name="vd_sort_name">名称</string>
+    <string name="vd_filter_label">资源类型</string>
+    <string name="vd_filter_all">全部</string>
+    <string name="vd_filter_pan">网盘</string>
+    <string name="vd_filter_magnet">磁力</string>
+    <string name="vd_filter_direct">直链</string>
+    <string name="vd_lines_label">勾选线路（点类型标签可修改）</string>
+    <string name="vd_empty">当前筛选下没有线路</string>
+    <string name="vd_save">保存仓库</string>
+    <string name="vd_load_existing">载入已存</string>
+    <string name="vd_delete_current">删除已存</string>
+    <string name="vd_no_selection">请至少勾选一条线路</string>
+    <string name="vd_saved">已保存「%1$s」</string>
+    <string name="vd_default_name">我的仓库</string>
+    <string name="vd_none">还没有已保存的仓库</string>
+    <string name="vd_deleted">已删除</string>
+    <string name="vd_entry">虚拟仓库</string>
+    <string name="vd_count">%1$d 个仓库</string>
+    <string name="vd_sources_label">来源仓库（可多选合并）</string>
+    <string name="vd_source_none">没有其它点播仓库</string>
+    <string name="vd_source_loading">加载中…</string>
+    <string name="vd_source_lines">%1$d 条线路</string>
+    <string name="vd_source_failed">仓库「%1$s」加载失败</string>
 </resources>
