@@ -1206,6 +1206,10 @@
     <string name="update_settings_source">Download method</string>
     <string name="update_source_github">GitHub</string>
     <string name="update_source_oci">OCI</string>
+    <string name="update_download_source_label">Download source</string>
+    <string name="update_download_source_cn">CN mirror</string>
+    <string name="update_download_source_official">GitHub official</string>
+    <string name="update_download_source_switched">Download source: %1$s</string>
     <string name="update_github_proxy">GitHub proxy</string>
     <string name="update_github_proxy_value">GitHub proxy · %1$s</string>
     <string name="update_oci_mirror">OCI Registry mirror</string>
