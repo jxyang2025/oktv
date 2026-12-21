@@ -367,6 +367,56 @@
     }
     .toast.show { opacity: 1; }
 
+    /* 正在播放悬浮球：右下角胶囊，显示当前播放封面/片名/进度，点击回到播放页 */
+    #nowPlaying {
+      position: fixed;
+      right: calc(14px + var(--safe-bottom, 0px));
+      bottom: calc(16px + var(--safe-bottom, 0px));
+      z-index: 18;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      max-width: min(300px, 72vw);
+      padding: 7px 13px 7px 7px;
+      border: 1px solid rgba(120, 190, 255, 0.32);
+      border-radius: 999px;
+      color: #EAF6FF;
+      background: rgba(8, 22, 48, 0.9);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+      cursor: pointer;
+      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px);
+    }
+    #nowPlaying.show { display: flex; }
+    #nowPlaying .np-cover {
+      position: relative;
+      width: 40px; height: 40px; flex: 0 0 auto;
+      border-radius: 50%;
+      overflow: hidden;
+      background: linear-gradient(135deg, #12305F, #0A1C38);
+    }
+    #nowPlaying .np-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    #nowPlaying .np-cover .np-dot {
+      position: absolute; right: 1px; bottom: 1px;
+      width: 9px; height: 9px; border-radius: 50%;
+      background: #4FC3F7; border: 2px solid rgba(8, 22, 48, 0.9);
+    }
+    #nowPlaying .np-info { min-width: 0; flex: 1 1 auto; }
+    #nowPlaying .np-title {
+      font-size: 13px; line-height: 1.3;
+      overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    }
+    #nowPlaying .np-progress {
+      margin-top: 3px; height: 3px; border-radius: 2px;
+      background: rgba(120, 190, 255, 0.22); overflow: hidden;
+    }
+    #nowPlaying .np-progress > i {
+      display: block; height: 100%; width: 0;
+      border-radius: 2px; background: linear-gradient(90deg, var(--brand-blue), var(--brand-cyan));
+      transition: width .4s ease;
+    }
+    #nowPlaying:focus { outline: 2px solid var(--brand-cyan); outline-offset: 2px; }
+
     @media (min-width: 720px) {
       .app { padding: max(28px, var(--active-safe-top)) 5% calc(32px + var(--safe-bottom)); }
       .brand-mark { width: 76px; height: 76px; }
@@ -480,6 +530,14 @@
 
   <div class="toast" id="toast" role="status"></div>
 
+  <div id="nowPlaying" class="" role="button" tabindex="0" aria-label="回到播放页" title="回到播放页">
+    <div class="np-cover"><span class="np-dot"></span></div>
+    <div class="np-info">
+      <div class="np-title">正在播放</div>
+      <div class="np-progress"><i></i></div>
+    </div>
+  </div>
+
   <script>
     (function () {
       var root = document.documentElement;
@@ -552,6 +610,93 @@
           try { return fm.res(url); } catch (e) { return url; }
         }
         return url;
+      }
+
+      /* 图片预热：把首屏卡片的海报/剧照提交给原生 Glide 后台预热，不阻塞跳转 */
+      var warmedArt = {};
+      function warmupArtwork(items) {
+        if (!nativeReady || !window.fm || !fm.preloadArtwork || !items || !items.length) return;
+        for (var i = 0; i < items.length && i < 6; i += 1) {
+          var it = items[i];
+          if (!it) continue;
+          var pic = it.pic || it.poster || it.vodPic || "";
+          var wall = it.wallPic || "";
+          if (!pic && !wall) continue;
+          var k = (pic || "") + "|" + (wall || "");
+          if (warmedArt[k]) continue;
+          warmedArt[k] = 1;
+          try { Promise.resolve(fm.preloadArtwork(pic, wall)).catch(function () {}); } catch (e) {}
+        }
+      }
+
+      /* 正在播放悬浮球：定时轮询 fm.stat()，有播放显示封面/片名/进度，点击回到播放页 */
+      var npState = null;
+      var npTimer = null;
+      function hideNowPlaying() {
+        var np = $("nowPlaying");
+        if (np) np.className = "";
+      }
+      function showNowPlaying(s) {
+        var np = $("nowPlaying");
+        if (!np) return;
+        npState = s;
+        var title = String(s.title || s.url || "正在播放");
+        var npTitle = np.querySelector(".np-title");
+        if (npTitle) npTitle.textContent = title;
+        var cover = np.querySelector(".np-cover");
+        if (cover) {
+          var art = s.artwork ? escapeHtml(res(s.artwork)) : "";
+          var img = cover.querySelector("img");
+          if (art) {
+            if (!img || img.getAttribute("src") !== art) {
+              if (img) cover.removeChild(img);
+              var el = document.createElement("img");
+              el.src = art; el.alt = "";
+              el.setAttribute("referrerpolicy", "no-referrer");
+              cover.insertBefore(el, cover.firstChild);
+            }
+          } else if (img) { cover.removeChild(img); }
+        }
+        var bar = np.querySelector(".np-progress > i");
+        var pos = Number(s.position), dur = Number(s.duration);
+        if (bar) {
+          var pct = (isFinite(pos) && isFinite(dur) && dur > 0 && pos >= 0)
+            ? Math.min(100, Math.max(0, Math.round(pos / dur * 100))) : 0;
+          bar.style.width = pct + "%";
+        }
+        np.className = "show";
+        np.setAttribute("aria-label", "回到播放页：" + title);
+      }
+      function refreshNowPlaying() {
+        if (!nativeReady || !window.fm || !fm.stat) { hideNowPlaying(); return; }
+        try {
+          Promise.resolve(fm.stat()).then(function (s) {
+            if (!s || !s.url) { hideNowPlaying(); return; }
+            var st = Number(s.state);
+            var active = st === 2 || st === 3 || st === 6;
+            if (!active) { hideNowPlaying(); return; }
+            showNowPlaying(s);
+          }).catch(function () { hideNowPlaying(); });
+        } catch (e) { hideNowPlaying(); }
+      }
+      function bindNowPlaying() {
+        var np = $("nowPlaying");
+        if (!np || np.__bound) return;
+        np.__bound = true;
+        function open() {
+          if (!npState || !npState.url) return;
+          var opts = {};
+          if (npState.artwork) opts.pic = npState.artwork;
+          try { Promise.resolve(fm.play(npState.url, npState.title || "", opts)).catch(function () { toast("回到播放失败"); }); }
+          catch (e) { toast("回到播放失败"); }
+        }
+        np.addEventListener("click", open);
+        np.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.keyCode === 13) { e.preventDefault(); open(); }
+        });
+        refreshNowPlaying();
+        if (npTimer) clearInterval(npTimer);
+        npTimer = setInterval(refreshNowPlaying, 3000);
       }
 
       function storeGet(key, cb) {
@@ -674,6 +819,7 @@
             "</article>";
         }
         rail.innerHTML = html;
+        warmupArtwork(items);
         var cards = rail.querySelectorAll(".rec-card");
         for (var j = 0; j < cards.length; j += 1) {
           (function (card) {
@@ -1119,6 +1265,7 @@
             "</article>";
         });
         rail.innerHTML = html;
+        warmupArtwork(items);
         var cards = rail.querySelectorAll(".poster");
         cards.forEach(function (card) {
           function open() {
@@ -1186,6 +1333,7 @@
         refreshSafeAreaMode();
         loadHistory();
         loadSiteInfo();
+        bindNowPlaying();
         /* SDK 就绪后从原生缓存读回自定义 Key 再刷一次（降级模式已由初始化读取） */
         storeGet("tmdb_key", function (v) {
           if (v) { CFG.tmdb.key = v; loadTmdb(true); }
@@ -1199,6 +1347,7 @@
         loadHistory();
         loadTmdb();
         loadNostr();
+        refreshNowPlaying();
       });
       window.addEventListener("fmviewport", function (e) {
         updateSafeAreaMode(e && e.detail ? e.detail : {});
