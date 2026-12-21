@@ -71,6 +71,33 @@ public class Config {
         return new Config().type(type).url(url).name(name).insert();
     }
 
+    /**
+     * Normalized form of a repository url used for de-duplication. Trailing
+     * slashes and surrounding whitespace are ignored so that visually identical
+     * urls are treated as the same repository.
+     */
+    public static String normalize(String url) {
+        if (url == null) return "";
+        String value = url.trim();
+        while (value.endsWith("/") && !value.endsWith("://")) value = value.substring(0, value.length() - 1);
+        return value;
+    }
+
+    /**
+     * Add a repository only when its url is not already present. An existing
+     * record is returned untouched (original name kept, no re-save), so adding
+     * the same url with a different name never creates a duplicate nor renames
+     * the original repository.
+     */
+    public static Config add(String url, String name, int type) {
+        String key = normalize(url);
+        if (key.isEmpty()) return create(type);
+        for (Config item : AppDatabase.get().getConfigDao().findByType(type)) {
+            if (key.equals(normalize(item.getUrl()))) return item;
+        }
+        return create(type, url, name).update();
+    }
+
     public static List<Config> getAll(int type) {
         return AppDatabase.get().getConfigDao().findByType(type);
     }
