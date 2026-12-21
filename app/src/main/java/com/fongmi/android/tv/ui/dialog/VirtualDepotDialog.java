@@ -397,6 +397,8 @@ public class VirtualDepotDialog extends DialogFragment {
             }
         }
         Set<String> used = usedKeys();
+        Map<String, String> apiToKey = new LinkedHashMap<>();
+        for (Line line : lines) apiToKey.putIfAbsent(apiKey(line.site), line.site.getKey());
         String tag = shortTag(config);
         List<Line> added = new ArrayList<>();
         if (sites != null) {
@@ -405,6 +407,13 @@ public class VirtualDepotDialog extends DialogFragment {
                 Site copy = copy(site);
                 String origin = copy.getKey();
                 if (origin.isEmpty()) continue;
+                String fingerprint = apiKey(copy);
+                String existing = apiToKey.get(fingerprint);
+                if (existing != null) {
+                    // Same line url from another repository: merge into the one already kept.
+                    if (keep.contains(origin)) checked.add(existing);
+                    continue;
+                }
                 String key = origin;
                 if (used.contains(key)) {
                     key = origin + "@" + tag;
@@ -415,6 +424,7 @@ public class VirtualDepotDialog extends DialogFragment {
                     }
                 }
                 used.add(key);
+                apiToKey.put(fingerprint, key);
                 copy.setKey(key);
                 Line line = new Line(copy, origin, url, config.getDesc(), config.getId());
                 if (keep.contains(origin)) checked.add(key);
@@ -446,6 +456,11 @@ public class VirtualDepotDialog extends DialogFragment {
     private String shortTag(Config config) {
         int index = sources.indexOf(config);
         return "R" + (index < 0 ? sources.size() + 1 : index + 1);
+    }
+
+    /** Fingerprint of a line: its interface url (api), falling back to jar+key. */
+    private static String apiKey(Site site) {
+        return VirtualDepotStore.apiKey(site);
     }
 
     private Set<String> usedKeys() {
@@ -639,8 +654,11 @@ public class VirtualDepotDialog extends DialogFragment {
         parseMap.clear();
         flags.clear();
         ads.clear();
+        Set<String> loadedApis = new LinkedHashSet<>();
         for (Site site : depot.getSites()) {
             if (site == null || site.getKey().isEmpty()) continue;
+            String fingerprint = apiKey(site);
+            if (!loadedApis.add(fingerprint)) continue;
             VirtualDepot.Meta meta = depot.metaOf(site.getKey());
             String origin = meta == null ? site.getKey() : meta.getOrigin();
             String url = meta == null ? "" : meta.getSource();
