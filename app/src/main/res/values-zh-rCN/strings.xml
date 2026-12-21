@@ -1203,6 +1203,10 @@
     <string name="update_settings_source">更新方式</string>
     <string name="update_source_github">GitHub</string>
     <string name="update_source_oci">OCI</string>
+    <string name="update_download_source_label">下载源</string>
+    <string name="update_download_source_cn">国内镜像</string>
+    <string name="update_download_source_official">GitHub 官方</string>
+    <string name="update_download_source_switched">下载源已切换为：%1$s</string>
     <string name="update_github_proxy">GitHub 代理</string>
     <string name="update_github_proxy_value">GitHub 代理 · %1$s</string>
     <string name="update_oci_mirror">OCI 镜像代理</string>
