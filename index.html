@@ -55,9 +55,9 @@
       margin: 0;
       color: #f4f9ff;
       font: 16px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
-      background: linear-gradient(165deg, #0A1C38 0%, #0D2852 45%, #10366B 100%);
+      background: transparent;
     }
-    html:not(.fm-native) body {
+    html:not(.fm-native), html:not(.fm-native) body {
       background: linear-gradient(165deg, #0A1C38 0%, #0D2852 45%, #10366B 100%);
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -332,6 +332,13 @@
     }
 
     .playbar { display: flex; gap: 10px; }
+    /* 老 WebView 不支持 flex/grid gap 时用相邻元素 margin 降级，避免控件粘连 */
+    @supports not (gap: 1px) {
+      .hero > * + *, .rail > * + *, .search > * + *, .playbar > * + *,
+      .section-title > * + *, .rec-toolbar > * + *, .title-ctrl > * + *,
+      .cfg-panel > * + *, .quick > * + * { margin-left: 12px; }
+      .quick button { margin-bottom: 12px; }
+    }
     .hint { margin: 10px 2px 0; font-size: 12px; color: #6F93BD; }
 
     .footer {
@@ -597,6 +604,8 @@
         }
       };
       var REQ_SEQ = { tmdb: 0, nostr: 0 };
+      var REC_FETCH_AT = { tmdb: {}, nostr: 0 };   /* 推荐位最近一次成功拉取时间，用于唤醒节流 */
+      var REC_TTL = 10 * 60 * 1000;               /* 10 分钟内唤醒不重复拉取推荐 */
 
       function pad2(n) { return n < 10 ? "0" + n : String(n); }
       function todayStr() {
@@ -626,12 +635,13 @@
         });
       }
 
-      function posterUrl(path) {
+      function posterUrl(path, size) {
         if (!path) return "";
         var p = String(path);
         if (p.indexOf("http") === 0) return res(p);
         if (p.charAt(0) !== "/") p = "/" + p;
-        return res(CFG.tmdb.img + p);
+        var base = size ? CFG.tmdb.img.replace(/w\d+(?=\/$)/, size) : CFG.tmdb.img;
+        return res(base + p);
       }
 
       /* 通用：把一个推荐数组渲染成横向 rail */
@@ -648,10 +658,17 @@
           var it = items[i];
           var title = it.title || "未命名";
           var name = escapeHtml(title);
-          var img = it.poster ? '<img src="' + escapeHtml(it.poster) + '" alt="" referrerpolicy="no-referrer">' : '<div class="ph">' + escapeHtml(title.charAt(0)) + "</div>";
+          var lazy = i < 6 ? "eager" : "lazy";
+          var img = it.poster
+            ? '<img src="' + escapeHtml(it.poster) + '" alt="" referrerpolicy="no-referrer" loading="' + lazy + '" decoding="async">'
+            : '<div class="ph">' + escapeHtml(title.charAt(0)) + "</div>";
           var rank = opts.ranked ? '<span class="rank">' + (i + 1) + "</span>" : "";
           var score = (it.score && it.score > 0) ? '<span class="score">★ ' + Number(it.score).toFixed(1) + "</span>" : "";
-          html += '<article class="poster rec-card" tabindex="0" data-title="' + name + '">' +
+          html += '<article class="poster rec-card" tabindex="0" role="button" aria-label="搜索并播放 ' + name +
+            '" data-title="' + name +
+            '" data-pic="' + escapeHtml(it.poster || "") +
+            '" data-wallpic="' + escapeHtml(it.wallPic || "") +
+            '" data-key="' + escapeHtml(String(it.id || it.tid || title)) + '">' +
             '<div class="thumb">' + img + rank + score + "</div>" +
             '<div class="name">' + name + "</div>" +
             "</article>";
@@ -664,8 +681,13 @@
               var title = card.getAttribute("data-title") || "";
               if (!title) return;
               if (nativeReady && window.fm && fm.search) {
+                var opts = { direct: true };
+                var pic = card.getAttribute("data-pic") || "";
+                var wall = card.getAttribute("data-wallpic") || "";
+                if (pic) opts.pic = pic;
+                if (wall) opts.wallPic = wall;
                 try {
-                  Promise.resolve(fm.search(title, { direct: true })).catch(function () { toast("搜索失败"); });
+                  Promise.resolve(fm.search(title, opts)).catch(function () { toast("搜索失败"); });
                 } catch (e) { toast("搜索失败"); }
               } else {
                 toast("播放「" + title + "」需在 App 内使用");
@@ -696,12 +718,21 @@
       function loadTmdb(force) {
         var seq = ++REQ_SEQ.tmdb;
         var cacheKey = tmdbCacheKey();
+        var last = Number(REC_FETCH_AT.tmdb[cacheKey] || 0);
+        var fresh = last && (Date.now() - last < REC_TTL);
+        /* 缓存新鲜且非强制刷新：只渲染缓存，跳过网络请求，避免唤醒时列表闪烁 */
+        if (!force && fresh) {
+          setTag("tmdbTag", tmdbLabel());
+          storeGet(cacheKey, function (raw) {
+            if (seq !== REQ_SEQ.tmdb) return;
+            if (raw) { try { renderRecRail("tmdbRail", JSON.parse(raw), {}); } catch (e) {} }
+          });
+          return;
+        }
         setTag("tmdbTag", "加载中");
         storeGet(cacheKey, function (raw) {
           if (seq !== REQ_SEQ.tmdb) return;
-          if (raw && !force) {
-            try { renderRecRail("tmdbRail", JSON.parse(raw), {}); } catch (e) {}
-          }
+          if (raw) { try { renderRecRail("tmdbRail", JSON.parse(raw), {}); } catch (e) {} }
         });
         var url = CFG.tmdb.api + "/trending/" + CFG.tmdb.kind + "/" + CFG.tmdb.span +
           "?api_key=" + CFG.tmdb.key + "&language=" + CFG.tmdb.lang + "&page=" + CFG.tmdb.page;
@@ -714,14 +745,17 @@
             var title = m.title || m.name || "";
             if (!title) continue;
             items.push({
+              id: m.id || "",
               title: title,
               poster: posterUrl(m.poster_path),
+              wallPic: m.backdrop_path ? posterUrl(m.backdrop_path, "w1280") : "",
               score: Number(m.vote_average || 0)
             });
           }
           if (!items.length) { setTag("tmdbTag", tmdbLabel() + " · 暂无数据"); return; }
           renderRecRail("tmdbRail", items, {});
           storeSet(cacheKey, JSON.stringify(items));
+          REC_FETCH_AT.tmdb[cacheKey] = Date.now();
           setTag("tmdbTag", tmdbLabel() + " · " + items.length + " 部");
         }).catch(function () {
           if (seq !== REQ_SEQ.tmdb) return;
@@ -739,6 +773,14 @@
       /* Nostr 热度榜：轻量订阅 kind 30078 偏好向量，按 pubkey+媒体去重聚合热度 */
       function loadNostr(force) {
         var seq = ++REQ_SEQ.nostr;
+        var last = Number(REC_FETCH_AT.nostr || 0);
+        /* 热度缓存 10 分钟内有效，唤醒不重连 Relay，避免闪烁与重复订阅 */
+        if (!force && last && (Date.now() - last < REC_TTL)) {
+          storeGet("nostr_cache", function (raw) {
+            if (raw) { try { renderRecRail("nostrRail", JSON.parse(raw), { ranked: true }); } catch (e) {} }
+          });
+          return;
+        }
         setTag("nostrTag", "连接中");
         storeGet("nostr_cache", function (raw) {
           if (raw && !force) {
@@ -752,6 +794,11 @@
         var finished = false;
         var relays = CFG.nostr.relays;
         var doneCount = 0;
+        var globalTimer = null;
+        /* 所有 Relay 均已结算（EOSE/错误/超时）即出结果，不再空等全局超时 */
+        function checkDone() {
+          if (!finished && doneCount >= relays.length) finish("");
+        }
         var since = Math.floor(Date.now() / 1000) - 90 * 86400;
         var filter = {
           kinds: [CFG.nostr.kind],
@@ -764,6 +811,7 @@
         function finish(reason) {
           if (finished) return;
           finished = true;
+          if (globalTimer) { clearTimeout(globalTimer); globalTimer = null; }
           for (var k = 0; k < socks.length; k += 1) {
             try { socks[k].close(); } catch (e) {}
           }
@@ -780,6 +828,7 @@
             }
             renderRecRail("nostrRail", out, { ranked: true });
             storeSet("nostr_cache", JSON.stringify(out));
+            REC_FETCH_AT.nostr = Date.now();
             setTag("nostrTag", "去中心化热度 · " + out.length + " 部");
           } else {
             setTag("nostrTag", reason || "暂无热度数据");
@@ -843,11 +892,11 @@
 
         function openRelay(url) {
           var ws;
-          try { ws = new WebSocket(url); } catch (e) { doneCount += 1; return; }
+          try { ws = new WebSocket(url); } catch (e) { doneCount += 1; checkDone(); return; }
           socks.push(ws);
           var subId = "gy" + Math.floor(Math.random() * 100000);
           var settled = false;
-          function settle() { if (settled) return; settled = true; doneCount += 1; }
+          function settle() { if (settled) return; settled = true; doneCount += 1; checkDone(); }
           ws.onopen = function () {
             try { ws.send(JSON.stringify(["REQ", subId, filter])); } catch (e) { settle(); }
           };
@@ -866,7 +915,7 @@
         }
 
         for (var r = 0; r < relays.length; r += 1) openRelay(relays[r]);
-        setTimeout(function () { finish("连接超时(显示缓存)"); }, 9000);
+        globalTimer = setTimeout(function () { finish("连接超时(显示缓存)"); }, 9000);
       }
 
       var QUICK = {
@@ -1006,6 +1055,31 @@
         });
       }
 
+      /* 电视遥控器场景：输入框默认只读，聚焦点击进入编辑态，失焦恢复，避免一聚焦就弹软键盘 */
+      function applyLeanbackInputs() {
+        var lean = !!(window.fongmiClient && window.fongmiClient.isLeanback);
+        if (!lean) return;
+        ["kw", "playUrl"].forEach(function (id) {
+          var el = $(id);
+          if (!el) return;
+          el.readOnly = true;
+          el.setAttribute("aria-readonly", "true");
+          el.addEventListener("click", function () {
+            if (el.readOnly) {
+              el.readOnly = false;
+              el.removeAttribute("aria-readonly");
+              el.focus();
+            }
+          });
+          el.addEventListener("blur", function () {
+            el.readOnly = true;
+            el.setAttribute("aria-readonly", "true");
+          });
+        });
+        var first = $("quick") && $("quick").querySelector("button");
+        if (first) { try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } }
+      }
+
       function renderHistory(items) {
         var rail = $("historyRail");
         if (!items || !items.length) {
@@ -1013,7 +1087,7 @@
           return;
         }
         var html = "";
-        items.forEach(function (item) {
+        items.forEach(function (item, idx) {
           var name = item.vodName || "未命名";
           var pic = item.vodPic || "";
           var remark = item.vodRemarks || "";
@@ -1027,15 +1101,18 @@
           var percent = (isFinite(pos) && isFinite(dur) && pos > 0 && dur > 0)
             ? Math.min(100, Math.max(1, Math.round(pos / dur * 100))) : 0;
           var first = escapeHtml(name.charAt(0));
+          var lazy = idx < 6 ? "eager" : "lazy";
           var thumb = pic
-            ? '<img src="' + escapeHtml(res(pic)) + '" alt="" referrerpolicy="no-referrer">'
+            ? '<img src="' + escapeHtml(res(pic)) + '" alt="" referrerpolicy="no-referrer" loading="' + lazy + '" decoding="async">'
             : '<div class="ph">' + first + '</div>';
           var badge = remark ? '<span class="badge">' + escapeHtml(remark) + "</span>" : "";
           var progress = percent ? '<span class="progress">' + percent + "%</span>" : "";
-          html += '<article class="poster" tabindex="0" data-url="' + escapeHtml(url) +
+          html += '<article class="poster" tabindex="0" role="button" aria-label="续播 ' + escapeHtml(name) + '"' +
+            ' data-url="' + escapeHtml(url) +
             '" data-name="' + escapeHtml(name) +
             '" data-site-key="' + escapeHtml(siteKey) +
             '" data-vod-id="' + escapeHtml(vodId) +
+            '" data-key="' + escapeHtml(key) +
             '" data-pic="' + escapeHtml(pic) + '">' +
             '<div class="thumb">' + thumb + badge + progress + "</div>" +
             '<div class="name">' + escapeHtml(name) + "</div>" +
@@ -1116,7 +1193,13 @@
       }
 
       window.addEventListener("fmsdk", onSdkReady);
-      window.addEventListener("fmresume", function () { refreshSafeAreaMode(); loadHistory(); loadTmdb(true); loadNostr(true); });
+      /* 唤醒时历史必刷新；推荐按缓存新鲜度决定，10 分钟内不重拉，避免焦点/滚动丢失 */
+      window.addEventListener("fmresume", function () {
+        refreshSafeAreaMode();
+        loadHistory();
+        loadTmdb();
+        loadNostr();
+      });
       window.addEventListener("fmviewport", function (e) {
         updateSafeAreaMode(e && e.detail ? e.detail : {});
       });
@@ -1125,6 +1208,7 @@
       bindTmdbControls();
       bindSearch();
       bindPlay();
+      applyLeanbackInputs();
       if (window.fm) onSdkReady();
       refreshSafeAreaMode();
       loadHistory();
