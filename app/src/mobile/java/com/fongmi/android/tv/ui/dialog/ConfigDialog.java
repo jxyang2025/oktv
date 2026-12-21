@@ -190,8 +190,7 @@ public class ConfigDialog extends BaseAlertDialog {
         } else if (edit) {
             config = Config.find(ori, type).url(url).name(name).update();
         } else {
-            Config exists = AppDatabase.get().getConfigDao().find(url, type);
-            config = exists != null ? exists : Config.create(type).url(url).name(name).update();
+            config = Config.add(url, name, type);
         }
         return config;
     }
