@@ -201,7 +201,10 @@ public class VodConfig extends BaseConfig {
     private void parseDepot(Config config, JsonObject object) throws Throwable {
         List<Depot> items = Depot.arrayFrom(object.getAsJsonArray("urls").toString());
         List<Config> configs = new ArrayList<>();
-        for (Depot item : items) configs.add(Config.find(item, VOD));
+        for (Depot item : items) {
+            Config depotConfig = Config.add(item.getUrl(), item.getName(), VOD);
+            if (depotConfig != null && !configs.contains(depotConfig)) configs.add(depotConfig);
+        }
         if (configs.isEmpty()) throw new Exception("Depot urls is empty");
         load(this.config = configs.get(0));
         Config.delete(config.getUrl());
