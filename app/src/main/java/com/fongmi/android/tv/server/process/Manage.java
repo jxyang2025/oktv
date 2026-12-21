@@ -346,8 +346,7 @@ public class Manage implements Process {
             String url = params.getOrDefault("url", "").trim();
             String name = params.getOrDefault("name", "").trim();
             if (TextUtils.isEmpty(url)) return Nano.error(Status.BAD_REQUEST, "Missing url");
-            Config config = Config.find(url, type).name(name);
-            config.save();
+            Config.add(url, name, type);
         }
         JsonObject object = new JsonObject();
         JsonArray items = new JsonArray();
