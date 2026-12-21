@@ -59,7 +59,6 @@ public class VirtualDepotDialog extends DialogFragment {
 
     private final List<Config> sources = new ArrayList<>();
     private final List<Line> lines = new ArrayList<>();
-    private final Set<String> checked = new LinkedHashSet<>();
     private final Map<String, String> typeOverrides = new LinkedHashMap<>();
     private final Map<String, List<Line>> sourceLines = new LinkedHashMap<>();
     private final Set<String> selectedSources = new LinkedHashSet<>();
@@ -68,6 +67,9 @@ public class VirtualDepotDialog extends DialogFragment {
     private final Map<String, Parse> parseMap = new LinkedHashMap<>();
     private final List<String> flags = new ArrayList<>();
     private final List<String> ads = new ArrayList<>();
+    private int loadToken = 0;
+    /** True while a stored depot is being restored; guards against render-time side effects. */
+    private boolean restoring = false;
 
     private EditText nameInput;
     private TextView summary;
@@ -287,9 +289,13 @@ public class VirtualDepotDialog extends DialogFragment {
 
             CheckBox box = new CheckBox(requireContext());
             boolean loading = loadingSources.contains(url);
+            box.setSaveEnabled(false);
             box.setChecked(selectedSources.contains(url));
             box.setEnabled(!loading);
-            box.setOnCheckedChangeListener((v, isChecked) -> selectSource(config, isChecked));
+            box.setOnCheckedChangeListener((v, isChecked) -> {
+                if (restoring) return;
+                selectSource(config, isChecked);
+            });
             row.addView(box, lp(-2, -2));
 
             TextView name = new TextView(requireContext());
@@ -332,6 +338,7 @@ public class VirtualDepotDialog extends DialogFragment {
 
     private void loadSource(Config config) {
         String url = config.getUrl();
+        final int token = ++loadToken;
         loadingSources.add(url);
         renderSources();
         Config active = VodConfig.get().getConfig();
@@ -352,6 +359,7 @@ public class VirtualDepotDialog extends DialogFragment {
             }
             VirtualDepotSource.Content result = content;
             App.post(() -> {
+                if (token != loadToken) return;
                 loadingSources.remove(url);
                 if (!isAdded()) return;
                 if (!selectedSources.contains(url)) {
@@ -377,7 +385,6 @@ public class VirtualDepotDialog extends DialogFragment {
         if (removed == null) return;
         for (Line line : removed) {
             lines.remove(line);
-            checked.remove(line.site.getKey());
             typeOverrides.remove(line.site.getKey());
         }
         renderList();
@@ -391,8 +398,7 @@ public class VirtualDepotDialog extends DialogFragment {
         if (previous != null) {
             for (Line line : previous) {
                 lines.remove(line);
-                if (checked.contains(line.site.getKey())) keep.add(line.origin);
-                checked.remove(line.site.getKey());
+                if (line.checked) keep.add(line.origin);
                 typeOverrides.remove(line.site.getKey());
             }
         }
@@ -411,7 +417,10 @@ public class VirtualDepotDialog extends DialogFragment {
                 String existing = apiToKey.get(fingerprint);
                 if (existing != null) {
                     // Same line url from another repository: merge into the one already kept.
-                    if (keep.contains(origin)) checked.add(existing);
+                    if (keep.contains(origin)) {
+                        Line kept = findLine(existing);
+                        if (kept != null) kept.checked = true;
+                    }
                     continue;
                 }
                 String key = origin;
@@ -427,7 +436,7 @@ public class VirtualDepotDialog extends DialogFragment {
                 apiToKey.put(fingerprint, key);
                 copy.setKey(key);
                 Line line = new Line(copy, origin, url, config.getDesc(), config.getId());
-                if (keep.contains(origin)) checked.add(key);
+                if (keep.contains(origin)) line.checked = true;
                 added.add(line);
             }
         }
@@ -497,10 +506,12 @@ public class VirtualDepotDialog extends DialogFragment {
             row.setPadding(ResUtil.dp2px(4), ResUtil.dp2px(7), ResUtil.dp2px(4), ResUtil.dp2px(7));
 
             CheckBox box = new CheckBox(requireContext());
-            box.setChecked(checked.contains(site.getKey()));
+            // The line snapshot is the only source of truth. Android's saved view
+            // state must not overwrite it when the fragment view is recreated.
+            box.setSaveEnabled(false);
+            box.setChecked(line.checked);
             box.setOnCheckedChangeListener((v, isChecked) -> {
-                if (isChecked) checked.add(site.getKey());
-                else checked.remove(site.getKey());
+                line.checked = isChecked;
                 updateSummary();
             });
             row.addView(box, lp(-2, -2));
@@ -568,9 +579,15 @@ public class VirtualDepotDialog extends DialogFragment {
         return null;
     }
 
+    private int checkedCount() {
+        int count = 0;
+        for (Line line : lines) if (line.checked) count++;
+        return count;
+    }
+
     private void updateSummary() {
         if (summary == null) return;
-        int n = checked.size();
+        int n = checkedCount();
         String filterName = getString(VirtualDepot.FILTER_ALL.equals(filter) ? R.string.vd_filter_all :
                 SiteResourceType.PAN.name().equals(filter) ? R.string.vd_filter_pan :
                 SiteResourceType.MAGNET.name().equals(filter) ? R.string.vd_filter_magnet : R.string.vd_filter_direct);
@@ -579,7 +596,7 @@ public class VirtualDepotDialog extends DialogFragment {
 
     private void onSave() {
         String name = nameInput.getText().toString().trim();
-        if (checked.isEmpty()) {
+        if (checkedCount() == 0) {
             Notify.show(R.string.vd_no_selection);
             return;
         }
@@ -595,7 +612,7 @@ public class VirtualDepotDialog extends DialogFragment {
         Map<String, VirtualDepot.Meta> meta = new HashMap<>();
         for (Line line : lines) {
             String key = line.site.getKey();
-            if (!checked.contains(key)) continue;
+            if (!line.checked) continue;
             picked.add(line.site);
             String override = typeOverrides.get(key);
             if (override != null && !SiteResourceType.AUTO.name().equals(override)) typeMap.put(key, override);
@@ -640,32 +657,41 @@ public class VirtualDepotDialog extends DialogFragment {
     }
 
     private void loadIntoEditor(VirtualDepot depot) {
+        if (depot.getSites().isEmpty()) {
+            Notify.show(R.string.vd_no_selection);
+            return;
+        }
+        restoring = true;
+        loadToken++;
         editingId = depot.getId();
         nameInput.setText(depot.getName());
         sortMode = depot.getSortMode();
-        filter = depot.getFilter();
+        // Restoring is a snapshot operation: always reveal every saved line.
+        // Applying the previous playback filter here can make all restored
+        // checkboxes appear missing on phones.
+        filter = VirtualDepot.FILTER_ALL;
         lines.clear();
         sourceLines.clear();
         loadedSources.clear();
         selectedSources.clear();
         loadingSources.clear();
-        checked.clear();
         typeOverrides.clear();
         parseMap.clear();
         flags.clear();
         ads.clear();
-        Set<String> loadedApis = new LinkedHashSet<>();
+        // Do not deduplicate a saved snapshot by api here. Different keys can
+        // legitimately share an api (different jars or settings), and dedup at
+        // restore time silently discards the user's saved selections.
         for (Site site : depot.getSites()) {
             if (site == null || site.getKey().isEmpty()) continue;
-            String fingerprint = apiKey(site);
-            if (!loadedApis.add(fingerprint)) continue;
             VirtualDepot.Meta meta = depot.metaOf(site.getKey());
             String origin = meta == null ? site.getKey() : meta.getOrigin();
             String url = meta == null ? "" : meta.getSource();
             String name = meta == null ? "" : meta.getName();
             int cid = meta == null ? 0 : meta.getCid();
-            lines.add(new Line(site, origin, url, name, cid));
-            checked.add(site.getKey());
+            Line line = new Line(site, origin, url, name, cid);
+            line.checked = true;
+            lines.add(line);
             String type = depot.typeOf(site.getKey());
             if (!SiteResourceType.AUTO.name().equals(type)) typeOverrides.put(site.getKey(), type);
             if (!url.isEmpty()) {
@@ -702,6 +728,7 @@ public class VirtualDepotDialog extends DialogFragment {
         }
         renderSources();
         renderList();
+        restoring = false;
     }
 
     private int typeColor(SiteResourceType type) {
@@ -744,6 +771,8 @@ public class VirtualDepotDialog extends DialogFragment {
         private final String sourceUrl;
         private final String sourceName;
         private final int sourceCid;
+        /** Check state lives on the line itself so a reload can never wipe it. */
+        private boolean checked;
 
         Line(Site site, String origin, String sourceUrl, String sourceName, int sourceCid) {
             this.site = site;

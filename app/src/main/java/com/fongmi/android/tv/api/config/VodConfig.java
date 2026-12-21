@@ -170,7 +170,16 @@ public class VodConfig extends BaseConfig {
     private void preLoadJars(List<Site> sites) {
         Set<String> jars = VirtualDepotStore.jars(sites);
         if (jars.isEmpty()) return;
-        Task.execute(() -> jars.forEach(jar -> BaseLoader.get().parseJar(jar, false)));
+        Task.execute(() -> {
+            for (String jar : jars) {
+                try {
+                    BaseLoader.get().parseJar(jar, false);
+                } catch (Throwable ignored) {
+                    // Warming a jar is best-effort: one broken/404 source must
+                    // not crash the background worker or the virtual depot.
+                }
+            }
+        });
     }
 
     @Override

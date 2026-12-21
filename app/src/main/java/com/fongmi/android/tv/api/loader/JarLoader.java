@@ -172,7 +172,15 @@ public class JarLoader {
             if (!md5.isEmpty() && Util.equals(jar, md5)) {
                 load(key, Path.jar(jar));
             } else if (jar.startsWith("http")) {
-                load(key, Download.create(jar, Path.jar(jar)).get());
+                try {
+                    File file = Download.create(jar, Path.jar(jar)).get();
+                    load(key, file);
+                } catch (Throwable e) {
+                    // A dead or stale spider jar must never take down the app,
+                    // especially during background preloading of cross-repo
+                    // virtual depot lines.
+                    SpiderDebug.log("jar-loader", "download failed key=%s source=%s error=%s", key, source(jar), error(e));
+                }
             } else if (jar.startsWith("file")) {
                 load(key, Path.local(jar));
             }

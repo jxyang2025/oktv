@@ -1,0 +1,1116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>光影TV</title>
+  <script>
+    (function () {
+      if (!Array.prototype.forEach) {
+        Array.prototype.forEach = function (fn, thisArg) {
+          for (var i = 0; i < this.length; i += 1) {
+            if (i in this) fn.call(thisArg, this[i], i, this);
+          }
+        };
+      }
+      if (!Element.prototype.matches) {
+        Element.prototype.matches = Element.prototype.msMatchesSelector || Element.prototype.webkitMatchesSelector;
+      }
+      if (!Element.prototype.closest) {
+        Element.prototype.closest = function (selector) {
+          var node = this;
+          while (node && node.nodeType === 1) {
+            if (node.matches && node.matches(selector)) return node;
+            node = node.parentElement;
+          }
+          return null;
+        };
+      }
+    })();
+  </script>
+  <style>
+    :root {
+      --fm-web-height: 100vh;
+      --fm-safe-top: 0px;
+      --fm-safe-bottom: 0px;
+      --safe-top: var(--fm-safe-top, 0px);
+      --safe-bottom: var(--fm-safe-bottom, 0px);
+      --active-safe-top: 0px;
+      --brand-deep: #0A1C38;
+      --brand-blue: #2E9BFF;
+      --brand-cyan: #4FC3F7;
+      --brand-ice: #EAF6FF;
+      color-scheme: dark;
+    }
+    @supports (top: max(0px, 1px)) {
+      :root {
+        --safe-top: max(var(--fm-safe-top, 0px), env(safe-area-inset-top, 0px));
+        --safe-bottom: max(var(--fm-safe-bottom, 0px), env(safe-area-inset-bottom, 0px));
+      }
+    }
+    html.safe-top-active { --active-safe-top: var(--safe-top); }
+
+    html, body {
+      min-height: var(--fm-web-height, 100vh);
+      margin: 0;
+      color: #f4f9ff;
+      font: 16px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: linear-gradient(165deg, #0A1C38 0%, #0D2852 45%, #10366B 100%);
+    }
+    html:not(.fm-native) body {
+      background: linear-gradient(165deg, #0A1C38 0%, #0D2852 45%, #10366B 100%);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    .app {
+      min-height: var(--fm-web-height, 100vh);
+      padding: max(20px, var(--active-safe-top)) 20px calc(28px + var(--safe-bottom));
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+
+    .hero {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 18px 20px;
+      border-radius: 18px;
+      border: 1px solid rgba(120, 190, 255, 0.18);
+      background: linear-gradient(120deg, rgba(46,155,255,0.16), rgba(10,28,56,0.35));
+    }
+    .brand-mark {
+      width: 64px; height: 64px; flex: 0 0 auto;
+      border-radius: 16px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #0A2A6B, #2E9BFF);
+      box-shadow: 0 6px 20px rgba(20, 90, 190, 0.35);
+    }
+    .brand-mark svg { display: block; width: 100%; height: 100%; }
+    .brand-text h1 {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      background: linear-gradient(90deg, #EAF6FF, #8FD4FF);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-text p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      letter-spacing: 3px;
+      color: #7FB6E8;
+    }
+
+    .search {
+      display: flex;
+      gap: 10px;
+      margin-top: 22px;
+    }
+    .search input, .playbar input {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 52px;
+      padding: 0 18px;
+      font-size: 16px;
+      color: #EAF6FF;
+      border: 1px solid rgba(120, 190, 255, 0.25);
+      border-radius: 12px;
+      outline: none;
+      background: rgba(8, 22, 48, 0.65);
+    }
+    .search input::placeholder, .playbar input::placeholder { color: #6F93BD; }
+    .search input:focus, .playbar input:focus {
+      border-color: var(--brand-cyan);
+      box-shadow: 0 0 0 3px rgba(79, 195, 247, 0.18);
+    }
+    .btn {
+      flex: 0 0 auto;
+      height: 52px;
+      padding: 0 24px;
+      font-size: 16px;
+      font-weight: 600;
+      color: #fff;
+      border: 1px solid rgba(120, 190, 255, 0.35);
+      border-radius: 12px;
+      cursor: pointer;
+      background: linear-gradient(135deg, #2E9BFF, #1B6FD1);
+      transition: transform .12s ease, filter .12s ease;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn.busy { opacity: .6; pointer-events: none; }
+
+    .section-title {
+      margin: 30px 0 12px;
+      font-size: 18px;
+      font-weight: 600;
+      color: #CDE7FF;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .section-title::before {
+      content: "";
+      width: 4px; height: 18px;
+      border-radius: 2px;
+      background: linear-gradient(180deg, var(--brand-cyan), var(--brand-blue));
+    }
+    .src-tag {
+      margin-left: auto;
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0;
+      color: #6F93BD;
+    }
+    /* 推荐位标题栏控件：榜单切换 / 换一批 / Key 设置 */
+    .rec-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: -4px 0 6px; }
+    .title-ctrl { display: inline-flex; align-items: center; gap: 8px; }
+    .board-tabs {
+      display: inline-flex; align-items: center;
+      border: 1px solid rgba(120,180,240,.28);
+      border-radius: 999px; overflow: hidden;
+      background: rgba(10,30,60,.45);
+    }
+    .board-tabs button {
+      border: 0; background: transparent; color: #8FB4DC;
+      font-size: 12px; line-height: 1; padding: 7px 12px; cursor: pointer;
+    }
+    .board-tabs button + button { border-left: 1px solid rgba(120,180,240,.18); }
+    .board-tabs button.on { color: #fff; background: linear-gradient(135deg, var(--brand-blue), #2E9BFF); }
+    .ctl-btn {
+      border: 1px solid rgba(120,180,240,.28);
+      background: rgba(10,30,60,.45); color: #A9CCEF;
+      font-size: 12px; line-height: 1; padding: 7px 12px;
+      border-radius: 999px; cursor: pointer; white-space: nowrap;
+    }
+    .board-tabs button:focus, .ctl-btn:focus { outline: 2px solid var(--brand-cyan); outline-offset: 2px; color: #fff; }
+    .board-tabs button:active, .ctl-btn:active { transform: scale(.96); }
+    .cfg-panel {
+      margin: -2px 0 4px; padding: 14px 16px;
+      border: 1px solid rgba(120,180,240,.24); border-radius: 12px;
+      background: rgba(9,24,52,.75);
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    }
+    .cfg-panel label { font-size: 13px; color: #A9CCEF; }
+    .cfg-panel input[type=text] {
+      flex: 1 1 320px; min-width: 200px;
+      background: rgba(4,14,34,.85); color: #E6F2FF;
+      border: 1px solid rgba(120,180,240,.3); border-radius: 8px;
+      padding: 9px 12px; font-size: 13px;
+    }
+    .cfg-panel input[type=text]:focus { outline: 2px solid var(--brand-cyan); }
+    .cfg-panel .hint { flex: 1 1 100%; margin: 0; }
+    .rec-card .rank {
+      position: absolute; left: 6px; top: 6px;
+      min-width: 22px; height: 22px;
+      padding: 0 5px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 700;
+      border-radius: 6px;
+      color: #fff;
+      background: linear-gradient(135deg, #2E9BFF, #1B6FD1);
+    }
+    .poster .score {
+      position: absolute; right: 6px; top: 6px;
+      padding: 2px 6px;
+      font-size: 11px;
+      border-radius: 6px;
+      color: #FFE08A;
+      background: rgba(8, 22, 48, 0.78);
+    }
+    .reload-link {
+      margin-left: 10px;
+      font-size: 13px;
+      font-weight: 400;
+      color: #7FB6E8;
+      cursor: pointer;
+      text-decoration: underline;
+      background: none;
+      border: 0;
+      padding: 0;
+    }
+    .reload-link:focus { outline: 2px solid var(--brand-cyan); outline-offset: 2px; }
+
+    .quick {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+    .quick button {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 92px;
+      color: #EAF6FF;
+      font-size: 15px;
+      border: 1px solid rgba(120, 190, 255, 0.18);
+      border-radius: 14px;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.05);
+      transition: transform .12s ease, background .12s ease, border-color .12s ease;
+    }
+    .quick button .ico {
+      width: 30px; height: 30px;
+    }
+    .quick button:hover, .quick button:focus {
+      background: rgba(46, 155, 255, 0.16);
+      border-color: var(--brand-cyan);
+      outline: none;
+    }
+    .quick button:focus { box-shadow: 0 0 0 3px rgba(79, 195, 247, 0.22); }
+    .quick button:active { transform: scale(.96); }
+
+    .rail {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      padding: 4px 2px 12px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .rail::-webkit-scrollbar { height: 0; }
+    .poster {
+      flex: 0 0 auto;
+      width: 132px;
+      cursor: pointer;
+    }
+    .poster .thumb {
+      width: 132px; height: 178px;
+      border-radius: 12px;
+      overflow: hidden;
+      position: relative;
+      border: 1px solid rgba(120, 190, 255, 0.18);
+      background: linear-gradient(160deg, #12305F, #0A1C38);
+    }
+    .poster .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .poster .thumb .ph {
+      display: flex; align-items: center; justify-content: center;
+      width: 100%; height: 100%;
+      font-size: 30px; font-weight: 700; color: #5E90C4;
+    }
+    .poster .badge {
+      position: absolute; left: 6px; bottom: 6px;
+      max-width: 118px;
+      padding: 2px 8px;
+      font-size: 11px;
+      border-radius: 8px;
+      color: #EAF6FF;
+      background: rgba(8, 22, 48, 0.78);
+      overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    }
+    .poster .name {
+      margin-top: 8px;
+      font-size: 14px;
+      color: #DCEBFA;
+      overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    }
+    .poster:focus .thumb, .poster:hover .thumb {
+      border-color: var(--brand-cyan);
+      box-shadow: 0 0 0 3px rgba(79, 195, 247, 0.22);
+      outline: none;
+    }
+    .empty {
+      padding: 26px 16px;
+      width: 100%;
+      text-align: center;
+      color: #6F93BD;
+      font-size: 14px;
+      border: 1px dashed rgba(120, 190, 255, 0.2);
+      border-radius: 12px;
+    }
+
+    .playbar { display: flex; gap: 10px; }
+    .hint { margin: 10px 2px 0; font-size: 12px; color: #6F93BD; }
+
+    .footer {
+      margin-top: 34px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(120, 190, 255, 0.12);
+      font-size: 12px;
+      color: #6F93BD;
+      text-align: center;
+      line-height: 1.8;
+    }
+    .toast {
+      position: fixed;
+      left: 50%; bottom: calc(28px + var(--safe-bottom));
+      transform: translateX(-50%);
+      padding: 12px 22px;
+      font-size: 14px;
+      color: #fff;
+      border-radius: 10px;
+      background: rgba(8, 22, 48, 0.92);
+      border: 1px solid rgba(120, 190, 255, 0.3);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s ease;
+      z-index: 20;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (min-width: 720px) {
+      .app { padding: max(28px, var(--active-safe-top)) 5% calc(32px + var(--safe-bottom)); }
+      .brand-mark { width: 76px; height: 76px; }
+      .brand-text h1 { font-size: 34px; }
+      .brand-text p { font-size: 15px; }
+      .btn, .search input, .playbar input { height: 58px; font-size: 18px; }
+      .quick button { min-height: 116px; font-size: 18px; }
+      .section-title { font-size: 22px; }
+      .poster { width: 168px; }
+      .poster .thumb { width: 168px; height: 226px; }
+      .poster .name { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="hero">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="tri" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#8FE3FF"/>
+              <stop offset="0.5" stop-color="#4FC3F7"/>
+              <stop offset="1" stop-color="#EAF6FF"/>
+            </linearGradient>
+          </defs>
+          <path d="M36 24 L36 76 L78 50 Z" fill="url(#tri)"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>光影TV</h1>
+        <p>光影随行 · 视界无限</p>
+      </div>
+    </header>
+
+    <section class="search">
+      <input id="kw" type="search" inputmode="search" placeholder="搜索影片、剧集、演员…" aria-label="搜索">
+      <button class="btn" id="searchBtn" type="button">搜索</button>
+    </section>
+
+    <h2 class="section-title">快捷入口</h2>
+    <section class="quick" id="quick">
+      <button type="button" data-action="vod">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#8FD4FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+        <span>点播</span>
+      </button>
+      <button type="button" data-action="live">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#8FD4FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 000 8.4M16.2 7.8a6 6 0 010 8.4M4.9 4.9a10 10 0 000 14.2M19.1 4.9a10 10 0 010 14.2"/></svg>
+        <span>直播</span>
+      </button>
+      <button type="button" data-action="keep">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#8FD4FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.35-9.5-8.5C1 9 3 5 7 5c2 0 3.5 1 5 2.5C13.5 6 15 5 17 5c4 0 6 4 4.5 7.5C19 16.65 12 21 12 21z"/></svg>
+        <span>收藏</span>
+      </button>
+      <button type="button" data-action="setting">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#8FD4FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.34 1.88l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.7 1.7 0 00-1.88-.34 1.7 1.7 0 00-1 1.55V21a2 2 0 01-4 0v-.09a1.7 1.7 0 00-1.1-1.55 1.7 1.7 0 00-1.88.34l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.7 1.7 0 004.6 15a1.7 1.7 0 00-1.55-1H3a2 2 0 010-4h.09A1.7 1.7 0 004.6 8.9a1.7 1.7 0 00-.34-1.88l-.06-.06a2 2 0 012.83-2.83l.06.06A1.7 1.7 0 008.97 4.6a1.7 1.7 0 001-1.55V3a2 2 0 014 0v.09a1.7 1.7 0 001 1.55 1.7 1.7 0 001.88-.34l.06-.06a2 2 0 012.83 2.83l-.06.06A1.7 1.7 0 0019.4 9v0a1.7 1.7 0 001.55 1H21a2 2 0 010 4h-.09A1.7 1.7 0 0019.4 15z"/></svg>
+        <span>设置</span>
+      </button>
+    </section>
+
+    <h2 class="section-title">
+      <span>TMDB 热门</span>
+      <span class="src-tag" id="tmdbTag">加载中</span>
+    </h2>
+    <div class="rec-toolbar">
+      <div class="board-tabs" id="tmdbTabs">
+        <button type="button" class="on" data-span="day">今日</button>
+        <button type="button" data-span="week">本周</button>
+      </div>
+      <div class="board-tabs" id="tmdbKind">
+        <button type="button" class="on" data-kind="all">综合</button>
+        <button type="button" data-kind="movie">电影</button>
+        <button type="button" data-kind="tv">剧集</button>
+      </div>
+      <button type="button" class="ctl-btn" id="tmdbRefresh" title="换一批">⟳ 换一批</button>
+      <button type="button" class="ctl-btn" id="tmdbCfgBtn" title="配置 TMDB Key">⚙ 设置</button>
+    </div>
+    <div class="cfg-panel" id="tmdbCfgPanel" style="display:none">
+      <label for="tmdbKeyInput">TMDB API Key</label>
+      <input id="tmdbKeyInput" type="text" placeholder="粘贴你的 TMDB API Key（32位）" autocomplete="off" spellcheck="false">
+      <button type="button" class="btn" id="tmdbKeySave">保存并刷新</button>
+      <button type="button" class="btn" id="tmdbKeyReset">恢复默认</button>
+      <p class="hint">留空并保存即恢复内置 Key。Key 仅存本机，不会上传。免费申请：themoviedb.org/settings/api</p>
+    </div>
+    <section class="rail" id="tmdbRail">
+      <div class="empty">正在加载热门影视…</div>
+    </section>
+
+    <h2 class="section-title">Nostr 热度榜 <span class="src-tag" id="nostrTag">连接中</span></h2>
+    <section class="rail" id="nostrRail">
+      <div class="empty">正在连接去中心化推荐网络…</div>
+    </section>
+
+    <h2 class="section-title">继续观看</h2>
+    <section class="rail" id="historyRail">
+      <div class="empty">在 App 里看过影片后，这里会自动显示观看记录</div>
+    </section>
+
+    <h2 class="section-title">链接播放</h2>
+    <section class="playbar">
+      <input id="playUrl" type="text" inputmode="url" placeholder="粘贴 m3u8 / mp4 / 网盘分享链接…" aria-label="播放地址">
+      <button class="btn" id="playBtn" type="button">播放</button>
+    </section>
+    <p class="hint">支持直链与 App 可识别的网盘/特殊协议地址，调用原生播放器打开。</p>
+
+    <div class="footer">
+      光影TV · 专属 WebHome 首页<br>
+      <span id="siteInfo"></span>
+    </div>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var nativeReady = false;
+      var state = { chromeMode: "", systemBarsHidden: false };
+
+      function $(id) { return document.getElementById(id); }
+
+      function toast(msg) {
+        var t = $("toast");
+        if (!t) return;
+        t.textContent = msg;
+        t.className = "toast show";
+        if (toast.timer) clearTimeout(toast.timer);
+        toast.timer = setTimeout(function () { t.className = "toast"; }, 2200);
+        if (window.fm && fm.ext && fm.ext.toast) {
+          try { fm.ext.toast(msg); } catch (e) {}
+        }
+      }
+
+      function readRootPixel(name) {
+        var value = getComputedStyle(root).getPropertyValue(name);
+        var numberValue = parseFloat(value || "0");
+        return isNaN(numberValue) ? 0 : numberValue;
+      }
+
+      function shouldUseTopSafeArea(detail) {
+        detail = detail || {};
+        var mode = String(detail.chromeMode || state.chromeMode || "").toLowerCase();
+        var hidden = typeof detail.systemBarsHidden === "undefined" ? state.systemBarsHidden : !!detail.systemBarsHidden;
+        var safeTop = Number(detail.safeTop);
+        var statusBarHeight = Number(detail.statusBarHeight);
+        if (isNaN(safeTop)) safeTop = readRootPixel("--fm-safe-top");
+        if (isNaN(statusBarHeight)) statusBarHeight = readRootPixel("--fm-status-bar-height");
+        if (hidden && safeTop <= 0 && statusBarHeight <= 0) return false;
+        return mode === "edge" || mode === "immersive" || mode === "fullscreen" || hidden;
+      }
+
+      function updateSafeAreaMode(detail) {
+        detail = detail || {};
+        if (detail.chromeMode) state.chromeMode = String(detail.chromeMode).toLowerCase();
+        if (typeof detail.systemBarsHidden !== "undefined") state.systemBarsHidden = !!detail.systemBarsHidden;
+        root.classList.toggle("safe-top-active", shouldUseTopSafeArea(detail));
+      }
+
+      function refreshSafeAreaMode() {
+        if (!window.fm || !fm.ui || !fm.ui.getViewport) {
+          updateSafeAreaMode({});
+          return;
+        }
+        try {
+          Promise.resolve(fm.ui.getViewport()).then(updateSafeAreaMode).catch(function () {});
+        } catch (e) {}
+      }
+
+      function applyHomeChrome() {
+        if (!window.fm || !fm.ui || !fm.ui.setChrome) return;
+        try {
+          Promise.resolve(fm.ui.setChrome({
+            mode: "edge",
+            statusBarStyle: "light",
+            navigationBarStyle: "light",
+            restoreAffordance: "auto"
+          })).catch(function () {});
+        } catch (e) {}
+      }
+
+      function res(url) {
+        if (url && window.fm && fm.res) {
+          try { return fm.res(url); } catch (e) { return url; }
+        }
+        return url;
+      }
+
+      function storeGet(key, cb) {
+        if (nativeReady && window.fm && fm.cache && fm.cache.get) {
+          Promise.resolve(fm.cache.get(key, "gyhome")).then(function (v) {
+            cb(typeof v === "string" ? v : "");
+          }).catch(function () { cb(""); });
+        } else {
+          try { cb(localStorage.getItem("gyhome_" + key) || ""); }
+          catch (e) { cb(""); }
+        }
+      }
+
+      function storeSet(key, value) {
+        if (nativeReady && window.fm && fm.cache && fm.cache.set) {
+          try { Promise.resolve(fm.cache.set(key, value, "gyhome")).catch(function () {}); }
+          catch (e) {}
+        } else {
+          try { localStorage.setItem("gyhome_" + key, value); } catch (e) {}
+        }
+      }
+
+      function escapeHtml(s) {
+        return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
+
+      /* ===== 推荐位配置（照搬项目 nostr.html 验证过的参数） ===== */
+      var CFG = {
+        tmdb: {
+          key: "304ca56b1b7b57ca7a47d9b59946be94",
+          defaultKey: "304ca56b1b7b57ca7a47d9b59946be94",
+          api: "https://api.tmdb.org/3",
+          img: "https://images.tmdb.org/t/p/w342",
+          lang: "zh-CN",
+          kind: "all",      /* all | movie | tv */
+          span: "day",      /* day | week */
+          page: 1
+        },
+        nostr: {
+          kind: 30078,
+          d: "heat:user:90d:v2",
+          tag: "fish2018-home-v1",
+          relays: [
+            "wss://relay-sgp.signedbyme.com",
+            "wss://relay.wellorder.net",
+            "wss://x.kojira.io"
+          ]
+        }
+      };
+      var REQ_SEQ = { tmdb: 0, nostr: 0 };
+
+      function pad2(n) { return n < 10 ? "0" + n : String(n); }
+      function todayStr() {
+        var d = new Date();
+        return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+      }
+
+      function parseJson(text, fallback) {
+        if (typeof text === "object" && text !== null) return text;
+        try { return JSON.parse(text || "{}"); } catch (e) { return fallback; }
+      }
+
+      /* 统一网络请求：App 内走 fm.req(Native OkHttp，不受 CORS)，浏览器用 fetch 兜底 */
+      function httpGet(url, timeoutSec) {
+        if (nativeReady && window.fm && fm.req) {
+          return Promise.resolve(fm.req(url, { responseType: "text", timeout: timeoutSec || 15 })).then(function (r) {
+            if (r && r.error) throw new Error(r.error);
+            return parseJson(r && r.body, {});
+          });
+        }
+        return new Promise(function (resolve, reject) {
+          var done = false;
+          var timer = setTimeout(function () { if (!done) { done = true; reject(new Error("timeout")); } }, (timeoutSec || 15) * 1000);
+          fetch(url).then(function (r) { return r.text(); }).then(function (t) {
+            if (!done) { done = true; clearTimeout(timer); resolve(parseJson(t, {})); }
+          }).catch(function (e) { if (!done) { done = true; clearTimeout(timer); reject(e); } });
+        });
+      }
+
+      function posterUrl(path) {
+        if (!path) return "";
+        var p = String(path);
+        if (p.indexOf("http") === 0) return res(p);
+        if (p.charAt(0) !== "/") p = "/" + p;
+        return res(CFG.tmdb.img + p);
+      }
+
+      /* 通用：把一个推荐数组渲染成横向 rail */
+      function renderRecRail(railId, items, opts) {
+        var rail = $(railId);
+        if (!rail) return;
+        opts = opts || {};
+        if (!items || !items.length) {
+          rail.innerHTML = '<div class="empty">' + escapeHtml(opts.emptyText || "暂无数据") + "</div>";
+          return;
+        }
+        var html = "";
+        for (var i = 0; i < items.length; i += 1) {
+          var it = items[i];
+          var title = it.title || "未命名";
+          var name = escapeHtml(title);
+          var img = it.poster ? '<img src="' + escapeHtml(it.poster) + '" alt="" referrerpolicy="no-referrer">' : '<div class="ph">' + escapeHtml(title.charAt(0)) + "</div>";
+          var rank = opts.ranked ? '<span class="rank">' + (i + 1) + "</span>" : "";
+          var score = (it.score && it.score > 0) ? '<span class="score">★ ' + Number(it.score).toFixed(1) + "</span>" : "";
+          html += '<article class="poster rec-card" tabindex="0" data-title="' + name + '">' +
+            '<div class="thumb">' + img + rank + score + "</div>" +
+            '<div class="name">' + name + "</div>" +
+            "</article>";
+        }
+        rail.innerHTML = html;
+        var cards = rail.querySelectorAll(".rec-card");
+        for (var j = 0; j < cards.length; j += 1) {
+          (function (card) {
+            function open() {
+              var title = card.getAttribute("data-title") || "";
+              if (!title) return;
+              if (nativeReady && window.fm && fm.search) {
+                try {
+                  Promise.resolve(fm.search(title, { direct: true })).catch(function () { toast("搜索失败"); });
+                } catch (e) { toast("搜索失败"); }
+              } else {
+                toast("播放「" + title + "」需在 App 内使用");
+              }
+            }
+            card.addEventListener("click", open);
+            card.addEventListener("keydown", function (e) {
+              if (e.key === "Enter" || e.keyCode === 13) { e.preventDefault(); open(); }
+            });
+          })(cards[j]);
+        }
+      }
+
+      function setTag(id, text) {
+        var el = $(id);
+        if (el) el.textContent = text;
+      }
+
+      /* TMDB 热门：trending/{kind}/{span}，支持榜单切换/换一批(翻页)/自定义Key，缓存按榜单区分 */
+      function tmdbCacheKey() {
+        return "tmdb_cache_" + CFG.tmdb.kind + "_" + CFG.tmdb.span + "_" + CFG.tmdb.page;
+      }
+      function tmdbLabel() {
+        var kindName = { all: "综合", movie: "电影", tv: "剧集" }[CFG.tmdb.kind] || "综合";
+        var spanName = CFG.tmdb.span === "week" ? "本周" : "今日";
+        return spanName + "·" + kindName + " · 第" + CFG.tmdb.page + "批";
+      }
+      function loadTmdb(force) {
+        var seq = ++REQ_SEQ.tmdb;
+        var cacheKey = tmdbCacheKey();
+        setTag("tmdbTag", "加载中");
+        storeGet(cacheKey, function (raw) {
+          if (seq !== REQ_SEQ.tmdb) return;
+          if (raw && !force) {
+            try { renderRecRail("tmdbRail", JSON.parse(raw), {}); } catch (e) {}
+          }
+        });
+        var url = CFG.tmdb.api + "/trending/" + CFG.tmdb.kind + "/" + CFG.tmdb.span +
+          "?api_key=" + CFG.tmdb.key + "&language=" + CFG.tmdb.lang + "&page=" + CFG.tmdb.page;
+        httpGet(url, 15).then(function (data) {
+          if (seq !== REQ_SEQ.tmdb) return;
+          var list = (data && data.results) || [];
+          var items = [];
+          for (var i = 0; i < list.length && items.length < 20; i += 1) {
+            var m = list[i];
+            var title = m.title || m.name || "";
+            if (!title) continue;
+            items.push({
+              title: title,
+              poster: posterUrl(m.poster_path),
+              score: Number(m.vote_average || 0)
+            });
+          }
+          if (!items.length) { setTag("tmdbTag", tmdbLabel() + " · 暂无数据"); return; }
+          renderRecRail("tmdbRail", items, {});
+          storeSet(cacheKey, JSON.stringify(items));
+          setTag("tmdbTag", tmdbLabel() + " · " + items.length + " 部");
+        }).catch(function () {
+          if (seq !== REQ_SEQ.tmdb) return;
+          setTag("tmdbTag", "离线(显示缓存)");
+        });
+      }
+
+      /* 换一批：页码 1..N 循环 */
+      function tmdbNextPage() {
+        CFG.tmdb.page = CFG.tmdb.page >= 5 ? 1 : CFG.tmdb.page + 1;
+        loadTmdb(true);
+        toast("换一批 · " + tmdbLabel());
+      }
+
+      /* Nostr 热度榜：轻量订阅 kind 30078 偏好向量，按 pubkey+媒体去重聚合热度 */
+      function loadNostr(force) {
+        var seq = ++REQ_SEQ.nostr;
+        setTag("nostrTag", "连接中");
+        storeGet("nostr_cache", function (raw) {
+          if (raw && !force) {
+            try { renderRecRail("nostrRail", JSON.parse(raw), { ranked: true }); } catch (e) {}
+          }
+        });
+
+        var heat = {};
+        var seen = {};
+        var socks = [];
+        var finished = false;
+        var relays = CFG.nostr.relays;
+        var doneCount = 0;
+        var since = Math.floor(Date.now() / 1000) - 90 * 86400;
+        var filter = {
+          kinds: [CFG.nostr.kind],
+          "#d": [CFG.nostr.d],
+          "#t": [CFG.nostr.tag],
+          since: since,
+          limit: 300
+        };
+
+        function finish(reason) {
+          if (finished) return;
+          finished = true;
+          for (var k = 0; k < socks.length; k += 1) {
+            try { socks[k].close(); } catch (e) {}
+          }
+          var arr = [];
+          for (var key in heat) {
+            if (heat.hasOwnProperty(key)) arr.push(heat[key]);
+          }
+          arr.sort(function (a, b) { return b.count - a.count || b.day - a.day; });
+          if (arr.length) {
+            var top = arr.slice(0, 20);
+            var out = [];
+            for (var m = 0; m < top.length; m += 1) {
+              out.push({ title: top[m].title, poster: top[m].poster, count: top[m].count });
+            }
+            renderRecRail("nostrRail", out, { ranked: true });
+            storeSet("nostr_cache", JSON.stringify(out));
+            setTag("nostrTag", "去中心化热度 · " + out.length + " 部");
+          } else {
+            setTag("nostrTag", reason || "暂无热度数据");
+            storeGet("tmdb_cache", function (raw2) {
+              if (raw2) {
+                try { renderRecRail("nostrRail", JSON.parse(raw2), { ranked: true, emptyText: "暂无热度数据" }); } catch (e) {}
+              } else {
+                renderRecRail("nostrRail", [], { emptyText: "暂无热度数据（需先联网）" });
+              }
+            });
+          }
+        }
+
+        function tagVal(tags, name) {
+          for (var i = 0; i < tags.length; i += 1) {
+            if (tags[i] && tags[i][0] === name) return tags[i][1];
+          }
+          return "";
+        }
+
+        function onEvent(ev) {
+          if (seq !== REQ_SEQ.nostr) return;
+          try {
+            if (!ev || ev.kind !== CFG.nostr.kind || !ev.pubkey) return;
+            var tags = ev.tags || [];
+            if (tagVal(tags, "d") !== CFG.nostr.d) return;
+            var expires = Number(tagVal(tags, "expiration") || 0);
+            if (expires && expires * 1000 < Date.now()) return;
+            var content = parseJson(ev.content, null);
+            if (!content || content.v !== 5) return;
+            var items = content.i || [];
+            for (var a = 0; a < items.length; a += 1) {
+              var raw = items[a];
+              var type = "", tid = "", day = 0, title = "", poster = "";
+              if (Object.prototype.toString.call(raw) === "[object Array]") {
+                type = String(raw[0] || ""); tid = String(raw[1] == null ? "" : raw[1]);
+                day = Number(raw[2] || 0); title = String(raw[3] || ""); poster = String(raw[4] || "");
+              } else if (raw && typeof raw === "object") {
+                type = String(raw.mt || raw.mediaType || raw.c || "");
+                tid = String(raw.tid || raw.tmdbId || raw.id || "");
+                day = Number(raw.d || raw.day || 0); title = String(raw.t || raw.title || "");
+                poster = String(raw.p || raw.pic || raw.poster || "");
+              }
+              type = (type === "t" || type === "tv") ? "tv" : ((type === "m" || type === "movie") ? "movie" : "");
+              if (!type || !tid || tid === "0" || !title || !poster) continue;
+              var uniq = ev.pubkey + "|" + type + ":" + tid;
+              if (seen[uniq]) continue;
+              seen[uniq] = 1;
+              var key = type + ":" + tid;
+              var p = poster;
+              if (p.indexOf("/t/p/") >= 0) p = p.replace(/^.*\/t\/p\/[^/]+/, "");
+              var fullPoster = (p.indexOf("http") === 0) ? p : CFG.tmdb.img + (p.charAt(0) === "/" ? p : "/" + p);
+              if (!heat[key]) {
+                heat[key] = { count: 0, day: day, title: title, poster: posterUrl(fullPoster) };
+              }
+              heat[key].count += 1;
+              if (day > heat[key].day) { heat[key].day = day; heat[key].title = title; }
+            }
+          } catch (e) {}
+        }
+
+        function openRelay(url) {
+          var ws;
+          try { ws = new WebSocket(url); } catch (e) { doneCount += 1; return; }
+          socks.push(ws);
+          var subId = "gy" + Math.floor(Math.random() * 100000);
+          var settled = false;
+          function settle() { if (settled) return; settled = true; doneCount += 1; }
+          ws.onopen = function () {
+            try { ws.send(JSON.stringify(["REQ", subId, filter])); } catch (e) { settle(); }
+          };
+          ws.onmessage = function (msg) {
+            try {
+              var d = JSON.parse(msg.data);
+              if (d[0] === "EVENT") onEvent(d[2]);
+              else if (d[0] === "EOSE") settle();
+            } catch (e) {}
+          };
+          ws.onerror = function () { settle(); };
+          setTimeout(function () {
+            if (!settled) settle();
+            try { ws.close(); } catch (e) {}
+          }, 7000);
+        }
+
+        for (var r = 0; r < relays.length; r += 1) openRelay(relays[r]);
+        setTimeout(function () { finish("连接超时(显示缓存)"); }, 9000);
+      }
+
+      var QUICK = {
+        vod: function () { if (window.fm && fm.openVod) return fm.openVod(); },
+        live: function () { if (window.fm && fm.openLive) return fm.openLive(); },
+        keep: function () { if (window.fm && fm.openKeep) return fm.openKeep(); },
+        setting: function () { if (window.fm && fm.openSetting) return fm.openSetting(); }
+      };
+
+      function bindQuick() {
+        var buttons = $("quick").querySelectorAll("button[data-action]");
+        buttons.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var action = btn.getAttribute("data-action");
+            var fn = QUICK[action];
+            if (fn) {
+              try { Promise.resolve(fn()).catch(function () { toast("打开失败，请在 App 内使用"); }); }
+              catch (e) { toast("打开失败，请在 App 内使用"); }
+            } else {
+              toast("请在光影TV App 内使用该功能");
+            }
+          });
+        });
+      }
+
+      /* TMDB 标题栏控件：榜单切换 / 换一批 / Key 配置面板 */
+      function bindTmdbControls() {
+        var tabsWrap = $("tmdbTabs");
+        var kindWrap = $("tmdbKind");
+        if (tabsWrap) {
+          tabsWrap.querySelectorAll("button[data-span]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              setActive(tabsWrap, btn);
+              CFG.tmdb.span = btn.getAttribute("data-span");
+              CFG.tmdb.page = 1;
+              loadTmdb();
+            });
+          });
+        }
+        if (kindWrap) {
+          kindWrap.querySelectorAll("button[data-kind]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              setActive(kindWrap, btn);
+              CFG.tmdb.kind = btn.getAttribute("data-kind");
+              CFG.tmdb.page = 1;
+              loadTmdb();
+            });
+          });
+        }
+        var refreshBtn = $("tmdbRefresh");
+        if (refreshBtn) refreshBtn.addEventListener("click", tmdbNextPage);
+
+        var cfgBtn = $("tmdbCfgBtn");
+        var panel = $("tmdbCfgPanel");
+        var input = $("tmdbKeyInput");
+        if (cfgBtn && panel) {
+          cfgBtn.addEventListener("click", function () {
+            var show = panel.style.display === "none";
+            panel.style.display = show ? "block" : "none";
+            if (show && input) input.value = (CFG.tmdb.key === CFG.tmdb.defaultKey) ? "" : CFG.tmdb.key;
+          });
+        }
+        var saveBtn = $("tmdbKeySave");
+        if (saveBtn && input) {
+          saveBtn.addEventListener("click", function () {
+            var v = (input.value || "").trim();
+            CFG.tmdb.key = v || CFG.tmdb.defaultKey;
+            storeSet("tmdb_key", v);
+            panel.style.display = "none";
+            toast(v ? "TMDB Key 已保存，正在刷新" : "已恢复内置 Key");
+            CFG.tmdb.page = 1;
+            loadTmdb(true);
+          });
+        }
+        var resetBtn = $("tmdbKeyReset");
+        if (resetBtn) {
+          resetBtn.addEventListener("click", function () {
+            CFG.tmdb.key = CFG.tmdb.defaultKey;
+            storeSet("tmdb_key", "");
+            if (input) input.value = "";
+            panel.style.display = "none";
+            toast("已恢复内置 Key");
+            CFG.tmdb.page = 1;
+            loadTmdb(true);
+          });
+        }
+      }
+
+      function setActive(wrap, active) {
+        var btns = wrap.querySelectorAll("button");
+        btns.forEach(function (b) {
+          if (b === active) b.className = "on";
+          else b.className = "";
+        });
+      }
+
+      function bindSearch() {
+        function run() {
+          var kw = ($("kw").value || "").trim();
+          if (!kw) { toast("请输入搜索关键词"); return; }
+          if (nativeReady && window.fm && fm.search) {
+            try {
+              Promise.resolve(fm.search(kw, { direct: true })).catch(function () { toast("搜索失败"); });
+            } catch (e) { toast("搜索失败"); }
+          } else {
+            toast("搜索「" + kw + "」需在 App 内打开");
+          }
+        }
+        $("searchBtn").addEventListener("click", run);
+        $("kw").addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.keyCode === 13) { e.preventDefault(); run(); }
+        });
+      }
+
+      function bindPlay() {
+        function run() {
+          var url = ($("playUrl").value || "").trim();
+          if (!url) { toast("请先粘贴播放地址"); return; }
+          var btn = $("playBtn");
+          btn.className = "btn busy";
+          btn.textContent = "打开中";
+          function done() { btn.className = "btn"; btn.textContent = "播放"; }
+          if (nativeReady && window.fm && fm.play) {
+            try {
+              Promise.resolve(fm.play(url, "光影TV · 链接播放", {})).then(function () {
+                done();
+              }).catch(function () { done(); toast("播放失败，请检查链接"); });
+            } catch (e) { done(); toast("播放失败"); }
+          } else {
+            done();
+            toast("链接播放需在 App 内使用");
+          }
+        }
+        $("playBtn").addEventListener("click", run);
+        $("playUrl").addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.keyCode === 13) { e.preventDefault(); run(); }
+        });
+      }
+
+      function renderHistory(items) {
+        var rail = $("historyRail");
+        if (!items || !items.length) {
+          rail.innerHTML = '<div class="empty">在 App 里看过影片后，这里会自动显示观看记录</div>';
+          return;
+        }
+        var html = "";
+        items.forEach(function (item) {
+          var name = item.vodName || "未命名";
+          var pic = item.vodPic || "";
+          var remark = item.vodRemarks || "";
+          var url = item.episodeUrl || "";
+          var first = escapeHtml(name.charAt(0));
+          var thumb = pic
+            ? '<img src="' + escapeHtml(res(pic)) + '" alt="" referrerpolicy="no-referrer">'
+            : '<div class="ph">' + first + '</div>';
+          var badge = remark ? '<span class="badge">' + escapeHtml(remark) + "</span>" : "";
+          html += '<article class="poster" tabindex="0" data-url="' + escapeHtml(url) + '" data-name="' + escapeHtml(name) + '">' +
+            '<div class="thumb">' + thumb + badge + "</div>" +
+            '<div class="name">' + escapeHtml(name) + "</div>" +
+            "</article>";
+        });
+        rail.innerHTML = html;
+        var cards = rail.querySelectorAll(".poster");
+        cards.forEach(function (card) {
+          function open() {
+            var url = card.getAttribute("data-url") || "";
+            var name = card.getAttribute("data-name") || "";
+            if (url && nativeReady && window.fm && fm.play) {
+              try { Promise.resolve(fm.play(url, name, {})).catch(function () { toast("续播失败，已打开收藏页"); fm.openKeep && fm.openKeep(); }); }
+              catch (e) { toast("续播失败"); }
+            } else if (nativeReady && window.fm && fm.openKeep) {
+              try { fm.openKeep(); } catch (e) {}
+            } else {
+              toast("观看记录需在 App 内续播");
+            }
+          }
+          card.addEventListener("click", open);
+          card.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" || e.keyCode === 13) { e.preventDefault(); open(); }
+          });
+        });
+      }
+
+      function loadHistory() {
+        if (!nativeReady || !window.fm || !fm.history) {
+          storeGet("demo_history", function (raw) {
+            if (!raw) return;
+            try { renderHistory(JSON.parse(raw)); } catch (e) {}
+          });
+          return;
+        }
+        try {
+          Promise.resolve(fm.history()).then(function (list) {
+            if (!list || !list.length) { renderHistory([]); return; }
+            var filtered = [];
+            list.forEach(function (item) {
+              var pos = Number(item.position);
+              var dur = Number(item.duration);
+              if (!isNaN(pos) && !isNaN(dur) && dur > 0 && pos >= 0 && pos / dur >= 0.02 && pos / dur <= 0.95) {
+                filtered.push(item);
+              }
+            });
+            renderHistory(filtered.slice(0, 20));
+          }).catch(function () { renderHistory([]); });
+        } catch (e) { renderHistory([]); }
+      }
+
+      function loadSiteInfo() {
+        var el = $("siteInfo");
+        if (!el) return;
+        if (nativeReady && window.fm && fm.config) {
+          Promise.resolve(fm.config()).then(function (cfg) {
+            if (cfg && cfg.desc) el.textContent = "当前点播源：" + cfg.desc;
+          }).catch(function () {});
+        } else {
+          el.textContent = "电脑预览模式 · 安装到 App 后自动连接原生能力";
+        }
+      }
+
+      function onSdkReady() {
+        if (nativeReady) return;
+        nativeReady = true;
+        root.classList.add("fm-native");
+        applyHomeChrome();
+        refreshSafeAreaMode();
+        loadHistory();
+        loadSiteInfo();
+        /* SDK 就绪后从原生缓存读回自定义 Key 再刷一次（降级模式已由初始化读取） */
+        storeGet("tmdb_key", function (v) {
+          if (v) { CFG.tmdb.key = v; loadTmdb(true); }
+        });
+      }
+
+      window.addEventListener("fmsdk", onSdkReady);
+      window.addEventListener("fmresume", function () { refreshSafeAreaMode(); loadHistory(); loadTmdb(true); loadNostr(true); });
+      window.addEventListener("fmviewport", function (e) {
+        updateSafeAreaMode(e && e.detail ? e.detail : {});
+      });
+
+      bindQuick();
+      bindTmdbControls();
+      bindSearch();
+      bindPlay();
+      if (window.fm) onSdkReady();
+      refreshSafeAreaMode();
+      loadHistory();
+      loadSiteInfo();
+      /* 冷启动先读回用户自定义 Key，再发起首次请求，避免用默认 Key 白拉一次 */
+      storeGet("tmdb_key", function (v) {
+        if (v) CFG.tmdb.key = v;
+        loadTmdb();
+      });
+      loadNostr();
+    })();
+  </script>
+</body>
+</html>
