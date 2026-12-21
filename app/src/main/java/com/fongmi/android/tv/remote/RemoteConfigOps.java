@@ -33,7 +33,7 @@ public final class RemoteConfigOps {
         String url = string(payload, "url");
         String name = string(payload, "name");
         if (TextUtils.isEmpty(url)) return RemoteCommandResult.failure("Missing config url");
-        Config.find(url, type).name(name).save();
+        Config.add(url, name, type);
         return RemoteCommandResult.success("Config saved", data());
     }
 
@@ -157,7 +157,7 @@ public final class RemoteConfigOps {
         String url = string(payload, "url");
         String name = string(payload, "name");
         if (TextUtils.isEmpty(url)) return null;
-        return Config.find(url, 0).name(name).save();
+        return Config.add(url, name, 0);
     }
 
     private static String homeKey(Config config, JsonObject payload) {
