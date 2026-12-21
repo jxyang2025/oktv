@@ -11,22 +11,27 @@ import com.fongmi.android.tv.bean.Depot;
 import com.fongmi.android.tv.bean.Parse;
 import com.fongmi.android.tv.bean.Rule;
 import com.fongmi.android.tv.bean.Site;
+import com.fongmi.android.tv.bean.VirtualDepot;
 import com.fongmi.android.tv.event.ConfigEvent;
 import com.fongmi.android.tv.event.RefreshEvent;
 import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.setting.CustomCspSetting;
+import com.fongmi.android.tv.setting.VirtualDepotStore;
+import com.fongmi.android.tv.utils.Task;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.fongmi.android.tv.web.ext.WebHomeExtensionRegistry;
 import com.github.catvod.bean.Doh;
 import com.github.catvod.bean.Header;
 import com.github.catvod.bean.Proxy;
 import com.github.catvod.utils.Json;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -115,8 +120,57 @@ public class VodConfig extends BaseConfig {
 
     @Override
     protected void load(Config config) throws Throwable {
+        if (VirtualDepotStore.isVirtual(config.getUrl())) {
+            loadVirtualDepot(config);
+            return;
+        }
         String json = Decoder.getJson(UrlUtil.convert(config.getUrl()), TAG);
         checkJson(config, Json.parse(json).getAsJsonObject());
+    }
+
+    private void loadVirtualDepot(Config config) throws Throwable {
+        VirtualDepot depot = VirtualDepotStore.getByUrl(config.getUrl());
+        List<Site> sites = VirtualDepotStore.getSites(config.getUrl());
+        JsonArray array = new JsonArray();
+        for (Site site : sites) array.add(App.gson().toJsonTree(site));
+        JsonObject object = new JsonObject();
+        object.add("sites", array);
+        object.addProperty("spider", VirtualDepotStore.primaryJar(sites));
+        if (depot != null) {
+            List<String> flags = depot.getFlags();
+            if (!flags.isEmpty()) {
+                JsonArray flagArray = new JsonArray();
+                for (String flag : flags) flagArray.add(flag);
+                object.add("flags", flagArray);
+            }
+            List<Parse> parses = depot.getParses();
+            if (!parses.isEmpty()) {
+                JsonArray parseArray = new JsonArray();
+                String god = Parse.god().getName();
+                for (Parse parse : parses) {
+                    if (parse == null || parse.getName().isEmpty() || parse.getName().equals(god)) continue;
+                    parseArray.add(App.gson().toJsonTree(parse));
+                }
+                if (parseArray.size() > 0) object.add("parses", parseArray);
+            }
+            List<String> ads = depot.getAds();
+            if (!ads.isEmpty()) {
+                JsonArray adArray = new JsonArray();
+                for (String ad : ads) adArray.add(ad);
+                object.add("ads", adArray);
+            }
+        }
+        checkJson(config, object);
+        Site home = getHome();
+        if (home != null && !home.getJar().isEmpty()) BaseLoader.get().parseJar(home.getJar(), true);
+        preLoadJars(sites);
+    }
+
+    /** Warm up the jars of the other source repositories in the background. */
+    private void preLoadJars(List<Site> sites) {
+        Set<String> jars = VirtualDepotStore.jars(sites);
+        if (jars.isEmpty()) return;
+        Task.execute(() -> jars.forEach(jar -> BaseLoader.get().parseJar(jar, false)));
     }
 
     @Override
