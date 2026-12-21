@@ -35,7 +35,7 @@ android {
     ndkVersion "29.0.14206865"
 
     defaultConfig {
-        applicationId "com.fongmi.android.tv"
+        applicationId "com.guangying.tv"
         minSdk libs.versions.minSdk.get().toInteger()
         targetSdk libs.versions.targetSdk.get().toInteger()
         versionCode 560
@@ -77,6 +77,11 @@ android {
             dimension "abi"
             ndk { abiFilters "armeabi-v7a" }
         }
+        universal {
+            dimension "abi"
+            ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
+            matchingFallbacks = ['arm64_v8a', 'armeabi_v7a']
+        }
     }
 
     buildFeatures {
@@ -90,6 +95,12 @@ android {
 
     // ASS rendering is part of normal builds; package the matching prebuilt ABI.
     sourceSets.main.jniLibs.srcDir(rootProject.file('third_party/exo-ass-native/prebuilt'))
+
+    // Universal flavor bundles both ABIs: merge the flavor-specific mpv asset libs.
+    sourceSets.universal.assets.srcDirs += [
+            'src/arm64_v8a/assets',
+            'src/armeabi_v7a/assets'
+    ]
 
     signingConfigs {
         release {
