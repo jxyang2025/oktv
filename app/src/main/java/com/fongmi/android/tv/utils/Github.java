@@ -2,12 +2,12 @@ package com.fongmi.android.tv.utils;
 
 public class Github {
 
-    private static final String GITHUB_LATEST = "https://github.com/fish2018/webhtv/releases/latest/download";
-    private static final String GITHUB_RELEASE = "https://github.com/fish2018/webhtv/releases/download";
-    private static final String GITHUB_API = "https://api.github.com/repos/fish2018/webhtv/releases/tags";
-    private static final String GITHUB_RELEASES_API = "https://api.github.com/repos/fish2018/webhtv/releases";
-    private static final String GITHUB_RELEASE_ASSETS_API = "https://api.github.com/repos/fish2018/webhtv/releases/assets";
-    private static final String CNB = "https://cnb.cool/fish2035/webhtv-release/-/git/raw/main";
+    private static final String GITHUB_LATEST = "https://github.com/jxyang2025/oktv/releases/latest/download";
+    private static final String GITHUB_RELEASE = "https://github.com/jxyang2025/oktv/releases/download";
+    private static final String GITHUB_API = "https://api.github.com/repos/jxyang2025/oktv/releases/tags";
+    private static final String GITHUB_RELEASES_API = "https://api.github.com/repos/jxyang2025/oktv/releases";
+    private static final String GITHUB_RELEASE_ASSETS_API = "https://api.github.com/repos/jxyang2025/oktv/releases/assets";
+    private static final String CNB = "https://cnb.cool/jxyang2025/oktv-release/-/git/raw/main";
 
     public static String getCnbAsset(String name) {
         return CNB + "/apk/" + name;
