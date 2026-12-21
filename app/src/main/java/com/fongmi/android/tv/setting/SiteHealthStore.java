@@ -149,6 +149,30 @@ public class SiteHealthStore {
         }
     }
 
+    /** Public score accessor for virtual depot sorting. */
+    public static double scoreOf(String key) {
+        return score(key);
+    }
+
+    /**
+     * Score of a site that lives in another repository. Health data is bucketed
+     * by config id, so a line merged from another repository keeps the score it
+     * earned over there.
+     */
+    public static double scoreOf(int cid, String key) {
+        if (skip(key)) return 0;
+        synchronized (SiteHealthStore.class) {
+            Health health = find(cid, key);
+            return health == null ? 0 : health.score();
+        }
+    }
+
+    /** Sort by health without toggling the global Setting switch. */
+    public static void sortByHealth(List<Site> sites) {
+        if (sites == null || sites.size() < 2) return;
+        sites.sort((a, b) -> Double.compare(score(b.getKey()), score(a.getKey())));
+    }
+
     private static Health get(String siteKey) {
         ensureLoaded();
         String key = key(siteKey);
@@ -160,6 +184,11 @@ public class SiteHealthStore {
     private static Health find(String siteKey) {
         ensureLoaded();
         return items.get(key(siteKey));
+    }
+
+    private static Health find(int cid, String siteKey) {
+        ensureLoaded();
+        return items.get(cid + ":" + siteKey);
     }
 
     private static String key(String siteKey) {
