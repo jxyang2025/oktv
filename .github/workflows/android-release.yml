@@ -43,8 +43,8 @@ env:
   TZ: Asia/Shanghai
   CNB_API_ENDPOINT: https://api.cnb.cool
   CNB_WEB_ENDPOINT: https://cnb.cool
-  CNB_REPO_SLUG: fish2035/webhtv-release
-  CNB_REPO_URL: https://cnb.cool/fish2035/webhtv-release.git
+  CNB_REPO_SLUG: jxyang2025/oktv-release
+  CNB_REPO_URL: https://cnb.cool/jxyang2025/oktv-release.git
 
 jobs:
   release:
@@ -166,8 +166,8 @@ jobs:
 
       - name: Build four release APKs
         env:
-          WEBHTV_RELEASE_TAG: ${{ steps.meta.outputs.tag }}
-          WEBHTV_APK_SUFFIX: ${{ steps.meta.outputs.apk_suffix }}
+          GUANGYING_RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          GUANGYING_APK_SUFFIX: ${{ steps.meta.outputs.apk_suffix }}
         run: |
           chmod +x ./gradlew
           rm -rf Release/apk
@@ -322,7 +322,7 @@ jobs:
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: webhtv-${{ steps.meta.outputs.tag }}
+          name: guangying-${{ steps.meta.outputs.tag }}
           path: dist/*
           if-no-files-found: error
           retention-days: 30
