@@ -1,7 +1,7 @@
 <resources xmlns:xliff="http://schemas.android.com/apk/res-auto">
 
     <!-- App -->
-    <string name="app_name">TV</string>
+    <string name="app_name">光影TV</string>
 
     <!-- Live -->
     <string name="live_pass">Pass</string>
@@ -1544,4 +1544,35 @@
 
     <string name="player_audio_badge_queue">Queue</string>
     <string name="player_audio_repeat">Repeat</string>
+
+    <!-- Virtual depot -->
+    <string name="vd_title">Virtual Depot</string>
+    <string name="vd_name_hint">Depot name (optional)</string>
+    <string name="vd_summary">%1$d lines selected · filter: %2$s</string>
+    <string name="vd_sort_label">Sort by</string>
+    <string name="vd_sort_default">Default</string>
+    <string name="vd_sort_health">Smoothness</string>
+    <string name="vd_sort_name">Name</string>
+    <string name="vd_filter_label">Resource type</string>
+    <string name="vd_filter_all">All</string>
+    <string name="vd_filter_pan">Cloud</string>
+    <string name="vd_filter_magnet">Magnet</string>
+    <string name="vd_filter_direct">Direct</string>
+    <string name="vd_lines_label">Select lines (tap the type tag to change)</string>
+    <string name="vd_empty">No lines match this filter</string>
+    <string name="vd_save">Save depot</string>
+    <string name="vd_load_existing">Load saved</string>
+    <string name="vd_delete_current">Delete saved</string>
+    <string name="vd_no_selection">Select at least one line</string>
+    <string name="vd_saved">Saved \"%1$s\"</string>
+    <string name="vd_default_name">My Depot</string>
+    <string name="vd_none">No saved depots yet</string>
+    <string name="vd_deleted">Deleted</string>
+    <string name="vd_entry">Virtual Depot</string>
+    <string name="vd_count">%1$d depots</string>
+    <string name="vd_sources_label">Source repositories (multi-select to merge)</string>
+    <string name="vd_source_none">No other VOD repository</string>
+    <string name="vd_source_loading">Loading…</string>
+    <string name="vd_source_lines">%1$d lines</string>
+    <string name="vd_source_failed">Failed to load repository \"%1$s\"</string>
 </resources>
