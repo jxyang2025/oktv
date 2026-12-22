@@ -53,8 +53,8 @@ import java.util.concurrent.TimeoutException;
 public class Updater implements UpdateTransfer.Callback, UpdateListener {
 
     private static final String DEFAULT_RELEASE_NOTES = "手动触发 GitHub Actions 构建发布。";
-    private static final long UPDATE_CHECK_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(10);
-    private static final long GITHUB_REQUEST_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(4);
+    private static final long UPDATE_CHECK_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(25);
+    private static final long GITHUB_REQUEST_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(8);
     private static final Map<String, String> GITHUB_API_HEADERS = Map.of("Accept", "application/vnd.github+json", "X-GitHub-Api-Version", "2022-11-28");
     private static final Map<String, String> GITHUB_ASSET_HEADERS = Map.of("Accept", "application/octet-stream", "X-GitHub-Api-Version", "2022-11-28");
     private static final Updater INSTANCE = new Updater();
@@ -166,13 +166,21 @@ public class Updater implements UpdateTransfer.Callback, UpdateListener {
     }
 
     private Update getGithubStableUpdate(String channel) {
-        try {
-            JSONObject release = new JSONObject(UpdateHttp.string(Github.getLatestReleaseApi(), GITHUB_API_HEADERS, GITHUB_REQUEST_TIMEOUT_MS));
-            return readGithubReleaseUpdate(channel, release);
-        } catch (Exception e) {
-            e.printStackTrace();
-            return Update.empty(channel);
+        // Pages 静态清单不占 GitHub API 配额，作为国内网络首选；失败再回退官方 API。
+        for (int attempt = 0; attempt < 2; attempt++) {
+            Update update = readUpdate(channel, Github.getPagesManifest(getManifestName(channel)), GITHUB_ASSET_HEADERS, "");
+            if (update.hasManifest()) return update;
         }
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                JSONObject release = new JSONObject(UpdateHttp.string(Github.getLatestReleaseApi(), GITHUB_API_HEADERS, GITHUB_REQUEST_TIMEOUT_MS));
+                Update update = readGithubReleaseUpdate(channel, release);
+                if (update.hasManifest()) return update;
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+        return Update.empty(channel);
     }
 
     private Update getGithubBetaUpdate(String channel) {
@@ -367,7 +375,7 @@ public class Updater implements UpdateTransfer.Callback, UpdateListener {
     private void startNextDownload() {
         if (routes == null || routeIndex >= routes.size()) return;
         UpdateTarget target = routes.get(routeIndex++);
-        transfer = target.kind == UpdateTarget.Kind.OCI ? new OciUpdateTransfer(target, getFile()) : new HttpUpdateTransfer(target.url, getFile(), selected == null ? 0 : selected.size);
+        transfer = target.kind == UpdateTarget.Kind.OCI ? new OciUpdateTransfer(target, getFile()) : new HttpUpdateTransfer(target.url, getFile(), selected == null ? 0 : selected.size, routeIndex < routes.size());
         transfer.start(this);
     }
 
