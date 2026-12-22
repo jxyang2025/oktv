@@ -1,0 +1,16 @@
+{
+  "name": "v5.6.1-202612221219",
+  "versionName": "5.6.1",
+  "desc": "v5.6.1-202612221219 - 3445715",
+  "channel": "stable",
+  "code": 561,
+  "apk": "https://github.com/jxyang2025/oktv/releases/download/v5.6.1-202612221219/leanback-arm64_v8a.apk",
+  "size": 139180221,
+  "sha256": "022399c38e8cc06a3cbc0b334f299a189854f71968b863a5962e8345f71f5059",
+  "downloads": {
+    "github": {
+      "url": "https://github.com/jxyang2025/oktv/releases/download/v5.6.1-202612221219/leanback-arm64_v8a.apk"
+    }
+  },
+  "notes": "光影TV 5.6.1\n\n- 内置默认 WebHome 首页：https://jxyang2025.github.io/oktv/（首次安装自动生效，可在「站点注入」中删除或修改）\n- 内置「PPnix 精选」WebHome 扩展（与首页同风格、位于页面末尾，可在「WebHome 扩展」中删除）\n- 包含手机版 arm64、电视版 arm64、电视版 32 位、电视版通用版（arm64+armv7）"
+}
