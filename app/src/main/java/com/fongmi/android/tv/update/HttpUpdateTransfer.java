@@ -21,14 +21,20 @@ public final class HttpUpdateTransfer implements UpdateTransfer {
     private final String url;
     private final File file;
     private final long expectedSize;
+    private final boolean allowSlowFallback;
     private volatile boolean canceled;
     private volatile Call call;
     private Future<?> future;
 
     public HttpUpdateTransfer(String url, File file, long expectedSize) {
+        this(url, file, expectedSize, false);
+    }
+
+    public HttpUpdateTransfer(String url, File file, long expectedSize, boolean allowSlowFallback) {
         this.url = UpdateUrl.requireHttpsUrl(url);
         this.file = file;
         this.expectedSize = Math.max(0, expectedSize);
+        this.allowSlowFallback = allowSlowFallback;
     }
 
     @Override
@@ -47,7 +53,7 @@ public final class HttpUpdateTransfer implements UpdateTransfer {
 
     private void download(Callback callback) {
         Request request = new Request.Builder().url(url).header("Accept-Encoding", "identity").build();
-        call = UpdateHttp.client().newCall(request);
+        call = UpdateHttp.client().newBuilder().callTimeout(20, java.util.concurrent.TimeUnit.SECONDS).build().newCall(request);
         try (Response response = call.execute()) {
             if (!response.isSuccessful()) throw new IOException("Download failed: HTTP " + response.code());
             ResponseBody body = response.body();
@@ -75,6 +81,7 @@ public final class HttpUpdateTransfer implements UpdateTransfer {
             long start = System.currentTimeMillis();
             long lastTime = start;
             long lastBytes = 0;
+            long slowSince = 0;
             int lastProgress = -1;
             postProgress(callback, length > 0 ? 0 : -1, 0, length, 0, 0);
             int count;
@@ -84,6 +91,15 @@ public final class HttpUpdateTransfer implements UpdateTransfer {
                 bytes += count;
                 if (expectedSize > 0 && bytes > expectedSize) throw new IOException("Download exceeds expected size");
                 long now = System.currentTimeMillis();
+                if (allowSlowFallback && now - start > 5000) {
+                    long speed = (bytes - lastBytes) * 1000 / Math.max(1, now - lastTime);
+                    if (speed < 64 * 1024) {
+                        if (slowSince == 0) slowSince = now;
+                        if (now - slowSince >= 8000) throw new IOException("Download too slow, trying fallback");
+                    } else {
+                        slowSince = 0;
+                    }
+                }
                 int progress = length > 0 ? (int) (bytes * 100 / length) : -1;
                 if (progress == lastProgress && now - lastTime < 1000) continue;
                 long speed = (bytes - lastBytes) * 1000 / Math.max(1, now - lastTime);
