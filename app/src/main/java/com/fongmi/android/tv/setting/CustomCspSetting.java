@@ -47,6 +47,9 @@ public class CustomCspSetting {
     private static final String KIND_LIVE = "live";
     private static final String KIND_OTHER = "other";
     private static final String API_BUILTIN = "csp_Builtin";
+    private static final String DEFAULT_WEB_HOME_KEY = "guangying_home";
+    private static final String DEFAULT_WEB_HOME_NAME = "光影TV 首页";
+    private static final String DEFAULT_WEB_HOME_URL = "https://jxyang2025.github.io/oktv/";
     private static final long MAX_SUMMARY_REGISTRY_SIZE = 8L * 1024 * 1024;
     private static final Set<String> ROOT_SKIP_FIELDS = Set.of("enabled", "insertIndex", "homeKey", "items", "sites", "lives", "proxy");
     private static final List<String> ROOT_OTHER_FIELD_LIST = List.of("spider", "parses", "doh", "hosts", "headers", "rules", "ads", "flags", "wallpaper", "logo", "notice", "home", "parse", "urls", "msg");
@@ -57,7 +60,21 @@ public class CustomCspSetting {
 
     public static Registry load() {
         String text = Path.read(registryFile());
+        if (TextUtils.isEmpty(text)) return defaultRegistry();
         return objectFrom(text);
+    }
+
+    /** First-run WebHome site; once the user saves or removes it, registry.json takes over. */
+    private static Registry defaultRegistry() {
+        Item item = new Item();
+        item.setKey(DEFAULT_WEB_HOME_KEY);
+        item.setName(DEFAULT_WEB_HOME_NAME);
+        item.setHomePage(DEFAULT_WEB_HOME_URL);
+        item.setWebHome(true);
+        Registry registry = new Registry();
+        registry.setHomeKey(DEFAULT_WEB_HOME_KEY);
+        registry.setItems(new ArrayList<>(Collections.singletonList(item)));
+        return registry.normalize();
     }
 
     public static Registry objectFrom(String text) {
