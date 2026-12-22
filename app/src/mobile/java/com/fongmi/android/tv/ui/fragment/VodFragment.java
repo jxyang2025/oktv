@@ -88,6 +88,9 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
     private String mChromeMode = WebHomeChrome.NORMAL;
     private int mHomeWebTopMargin;
     private Device pendingApkDevice;
+    private boolean loadingNativeHome;
+    private boolean nativeHomeErrorShown;
+    private boolean loadingWebHome;
 
     public static VodFragment newInstance() {
         return new VodFragment();
@@ -182,6 +185,19 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
         updateToolbarMenu();
         hideProgress();
         showContent();
+        if (loadingNativeHome && mAdapter.getItemCount() == 0 && !nativeHomeErrorShown) {
+            nativeHomeErrorShown = true;
+            showNativeHomeError();
+        }
+    }
+
+    private void showNativeHomeError() {
+        if (!isAdded()) return;
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                .setMessage("原生首页加载失败或暂无内容，请检查仓库接口后重试")
+                .setNegativeButton(R.string.dialog_cancel, null)
+                .setPositiveButton(R.string.playback_webhook_retries, (dialog, which) -> homeContent())
+                .show();
     }
 
     private void updateTypeMoreVisible() {
@@ -382,7 +398,9 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
     }
 
     private void homeContent() {
-        requestNormalChrome();
+        loadingNativeHome = true;
+        nativeHomeErrorShown = false;
+        showNativeContent();
         showProgress();
         mBinding.homeWeb.setVisibility(View.GONE);
         updateToolbarMenu();
@@ -394,9 +412,15 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
 
     private void loadHome() {
         Site home = getHome();
+        loadingNativeHome = false;
+        requestNormalChrome();
         WebHomeChromeStartup.remember(getConfig(), home);
         setTitle();
-        if (mWeb != null && mWeb.load(home)) {
+        loadingWebHome = true;
+        boolean loaded = mWeb != null && mWeb.load(home);
+        loadingWebHome = false;
+        if (loaded) {
+            loadingNativeHome = false;
             clearPagerTypes();
             hideProgress();
             hideNativeContent();
@@ -439,7 +463,11 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
                     WebHomeChromeStartup.remember(getConfig(), home);
                     requestNormalChrome();
                     setTitle();
-                    if (!mWeb.load(home, true)) {
+                    loadingWebHome = true;
+                    boolean loaded = mWeb.load(home, true);
+                    loadingWebHome = false;
+                    if (!loaded) {
+                        loadingNativeHome = false;
                         showNativeContent();
                         homeContent();
                     }
@@ -635,14 +663,23 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
 
     private void showNativeContent() {
         requestNormalChrome();
+        mBinding.appBar.setExpanded(true, false);
+        mBinding.appBar.setVisibility(View.VISIBLE);
+        setHomeWebTopMargin(mHomeWebTopMargin);
         mBinding.type.setVisibility(View.VISIBLE);
         updateTypeMoreVisible();
         mBinding.pager.setVisibility(View.VISIBLE);
         mBinding.homeWeb.setVisibility(View.GONE);
+        setFabVisible(mBinding.pager.getCurrentItem());
         updateToolbarMenu();
     }
 
+    public boolean isWebHomeVisible() {
+        return mWeb != null && mWeb.isVisible() && mBinding.homeWeb.getVisibility() == View.VISIBLE;
+    }
+
     public void applyWebHomeChrome(String mode) {
+        if (!isWebHomeVisible() && !loadingWebHome) mode = WebHomeChrome.NORMAL;
         mChromeMode = WebHomeChrome.normalize(mode, WebHomeChrome.NORMAL);
         boolean hidden = isNativeChromeHidden();
         mBinding.appBar.setExpanded(true, false);
@@ -675,6 +712,7 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
     }
 
     private void requestNormalChrome() {
+        mChromeMode = WebHomeChrome.NORMAL;
         HomeActivity activity = homeActivity();
         if (activity != null) activity.setWebHomeLegacyToolbar(true);
         else applyWebHomeChrome(WebHomeChrome.NORMAL);
