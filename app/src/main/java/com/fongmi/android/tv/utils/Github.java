@@ -2,6 +2,7 @@ package com.fongmi.android.tv.utils;
 
 public class Github {
 
+    private static final String PAGES_UPDATE = "https://jxyang2025.github.io/oktv/update/";
     private static final String GITHUB_LATEST = "https://github.com/jxyang2025/oktv/releases/latest/download";
     private static final String GITHUB_RELEASE = "https://github.com/jxyang2025/oktv/releases/download";
     private static final String GITHUB_API = "https://api.github.com/repos/jxyang2025/oktv/releases/tags";
@@ -53,6 +54,10 @@ public class Github {
 
     public static String getLatestReleaseApi() {
         return GITHUB_RELEASES_API + "/latest";
+    }
+
+    public static String getPagesManifest(String name) {
+        return PAGES_UPDATE + name + ".json";
     }
 
     public static String getReleaseAssetApi(long id) {
