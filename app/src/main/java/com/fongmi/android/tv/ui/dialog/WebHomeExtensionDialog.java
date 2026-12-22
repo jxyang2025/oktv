@@ -424,7 +424,7 @@ public class WebHomeExtensionDialog extends BaseAlertDialog {
         toggle.setAlpha(enabled ? 1.0f : 0.55f);
         toggle.setOnClickListener(view -> {
             if (source != null) {
-                WebHomeExtensionSourceStore.setEnabled(source.getId(), !source.isEnabled());
+                WebHomeExtensionRegistry.get().setExtensionEnabled(source.getId(), !source.isEnabled());
                 onSourceSaved();
             } else if (item != null) {
                 toggle(item);
@@ -578,6 +578,7 @@ public class WebHomeExtensionDialog extends BaseAlertDialog {
             List<String> before = sourceIds();
             String id = editingSource == null ? "" : editingSource.getId();
             saveFormEditor(editingEditor);
+            if (editingSource != null) WebHomeExtensionRegistry.get().setExtensionEnabled(editingSource.getId(), editingSource.isEnabled());
             pendingScrollSourceId = TextUtils.isEmpty(id) ? findNewSourceId(before) : id;
             onSourceSaved(false);
             if (notify) Notify.show(R.string.web_home_extension_source_saved);
