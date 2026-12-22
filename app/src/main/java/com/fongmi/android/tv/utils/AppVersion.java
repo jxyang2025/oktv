@@ -8,9 +8,8 @@ public final class AppVersion {
     }
 
     public static String fullName() {
-        String tag = BuildConfig.BUILD_TAG == null ? "" : BuildConfig.BUILD_TAG.trim();
-        if (tag.isEmpty()) tag = BuildConfig.VERSION_NAME + "-" + BuildConfig.BUILD_TIME;
-        return stripPrefix(tag);
+        // 对外只显示语义版本，构建时间/Release 标签仅用于发布溯源，避免一包出现多个版本号。
+        return stripPrefix(BuildConfig.VERSION_NAME);
     }
 
     public static boolean isCurrent(String name) {
