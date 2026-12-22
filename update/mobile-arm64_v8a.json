@@ -1,16 +1,16 @@
 {
-  "name": "v5.6.2-202612221311",
-  "versionName": "5.6.2",
-  "desc": "v5.6.2-202612221311",
+  "name": "v5.6.3-202612221502",
+  "versionName": "5.6.3",
+  "desc": "v5.6.3-202612221502 - 7100eb0",
   "channel": "stable",
-  "code": 562,
-  "apk": "https://github.com/jxyang2025/oktv/releases/download/v5.6.2-202612221311/mobile-arm64_v8a.apk",
+  "code": 563,
+  "apk": "https://github.com/jxyang2025/oktv/releases/download/v5.6.3-202612221502/mobile-arm64_v8a.apk",
   "size": 144073595,
-  "sha256": "4e66b7aeeb49fb2618975711bfd809e7ce951c0d548895581fae12fc7f22485f",
+  "sha256": "6473928b4b12d539fb52d7d1ca5950b2db106a712cfeb98ad397b0b87e14ef94",
   "downloads": {
     "github": {
-      "url": "https://github.com/jxyang2025/oktv/releases/download/v5.6.2-202612221311/mobile-arm64_v8a.apk"
+      "url": "https://github.com/jxyang2025/oktv/releases/download/v5.6.3-202612221502/mobile-arm64_v8a.apk"
     }
   },
-  "notes": "光影TV 5.6.2 修复版\n\n- 更新检测：Pages 静态清单首选，GitHub API 自动回退与重试，降低限流和弱网失败\n- 更新下载：直连/代理自动互为备援，持续慢速或卡顿时自动切换\n- WebHome 扩展：修复记录已启用但注入开关未同步、首页不生效\n- 设置页扩展数量改为显示真实启用/总数，不再显示缓存 0/0\n- 本次仅编译手机版 arm64"
+  "notes": "光影TV 5.6.3 正式版\n\n- 修复部分仓库原生首页空白：WebHome 全屏状态不再污染原生首页\n- 切回原生仓库自动恢复工具栏、分类栏与内容区\n- 原生首页加载失败或无内容时提供明确提示与重试\n- 包含 5.6.2 的更新检测/下载优化、WebHome 扩展开关同步与版本显示统一\n- 四个版本同版发布：手机 arm64、电视 arm64、电视 32 位 armv7、电视通用版"
 }
