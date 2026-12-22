@@ -25,6 +25,9 @@ public final class UpdateRoutePlanner {
         if (githubUrl == null || githubUrl.trim().isEmpty()) return;
         try {
             routes.add(UpdateTarget.github(proxy.rewrite(githubUrl)));
+            // 无论用户首选直连还是镜像，都保留另一条下载通路；慢速/卡住时自动切换。
+            String fallback = GithubProxy.DIRECT.equals(proxy.id) ? GithubProxy.resolve("ghfast", "", "").rewrite(githubUrl) : githubUrl;
+            if (!fallback.equals(routes.get(routes.size() - 1).url)) routes.add(UpdateTarget.github(fallback));
         } catch (Exception ignored) {
         }
     }
