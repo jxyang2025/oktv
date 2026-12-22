@@ -306,7 +306,7 @@ public class UpdateDialog extends BaseAlertDialog {
     }
 
     private String getVersion(Update update) {
-        return update != null && update.hasManifest() ? AppVersion.stripPrefix(update.name) : getString(R.string.update_status_unavailable);
+        return update != null && update.hasManifest() && !android.text.TextUtils.isEmpty(update.versionName) ? AppVersion.stripPrefix(update.versionName) : getString(R.string.update_status_unavailable);
     }
 
     private String getStatus(Update update) {
