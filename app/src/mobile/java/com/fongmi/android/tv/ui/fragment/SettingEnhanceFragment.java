@@ -40,6 +40,7 @@ import com.fongmi.android.tv.utils.LoginStateSync;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.PermissionUtil;
 import com.fongmi.android.tv.web.ext.WebHomeExtensionRegistry;
+import com.fongmi.android.tv.web.ext.WebHomeExtensionSourceStore;
 import com.github.catvod.crawler.SpiderDebug;
 import com.google.gson.JsonObject;
 
@@ -140,8 +141,10 @@ public class SettingEnhanceFragment extends BaseFragment {
         safeSet("siteHealthSort", mBinding.siteHealthSortText, () -> getSwitch(Setting.isSiteHealthSort()));
         safeSet("virtualDepot", mBinding.virtualDepotText, () -> getString(R.string.vd_count, VirtualDepotStore.count()));
         safeSet("webHomeExtension", mBinding.webHomeExtensionText, () -> {
-            WebHomeExtensionRegistry.Snapshot webHomeExtension = WebHomeExtensionRegistry.get().snapshot();
-            return getSwitch(Setting.isWebHomeExtension()) + " · " + webHomeExtension.readyCount + "/" + webHomeExtension.installedCount;
+            java.util.List<WebHomeExtensionSourceStore.Entry> sources = WebHomeExtensionSourceStore.list();
+            int enabled = 0;
+            for (WebHomeExtensionSourceStore.Entry source : sources) if (source.isEnabled()) enabled++;
+            return getSwitch(Setting.isWebHomeExtension()) + " · " + enabled + "/" + sources.size();
         });
         safeSet("webHomeFullscreen", mBinding.webHomeFullscreenText, () -> getSwitch(Setting.isWebHomeFullscreen()));
         safeSet("cspWarmup", mBinding.cspWarmupText, this::getCspWarmupText);
