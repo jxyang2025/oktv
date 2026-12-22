@@ -216,6 +216,17 @@ public class WebHomeExtensionSourceStore {
         }
     }
 
+    public static synchronized void setEntryEnabled(String id, boolean enabled) {
+        List<Entry> items = read();
+        for (Entry item : items) {
+            if (!TextUtils.equals(item.getId(), id)) continue;
+            item.enabled = enabled;
+            item.updatedAt = System.currentTimeMillis();
+            write(items);
+            return;
+        }
+    }
+
     public static synchronized void remove(String id) {
         List<Entry> items = read();
         if (items.removeIf(item -> TextUtils.equals(item.getId(), id))) write(items);
