@@ -143,6 +143,8 @@ public class WebHomeExtensionRegistry {
     public void setExtensionEnabled(String id, boolean enabled) {
         if (TextUtils.isEmpty(id)) return;
         Prefers.put(prefKey(id), enabled);
+        WebHomeExtensionSourceStore.setEntryEnabled(id, enabled);
+        if (enabled) Setting.putWebHomeExtension(true);
         ready.clear();
         State state = state(id);
         state.status = enabled ? "enabled" : "disabled";
