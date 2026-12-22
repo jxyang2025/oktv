@@ -12,13 +12,20 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.reflect.TypeToken;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
 public class WebHomeExtensionSourceStore {
 
     private static final String KEY = Backup.PREF_WEB_HOME_EXTENSION_SOURCES;
+    private static final String PREF_DEFAULT_SEEDED = "web_home_ext_default_seeded";
+    private static final String DEFAULT_EXT_ID = "gy-ppnix-native";
+    private static final String DEFAULT_EXT_NAME = "光影TV · PPnix 精选";
+    private static final String DEFAULT_EXT_ASSET = "js/ppnix-webhome-ext.js";
     public static final String SOURCE_TYPE_FILE = "file";
     public static final String SOURCE_TYPE_LINK = "link";
     public static final String SOURCE_TYPE_CODE = "code";
@@ -264,6 +271,7 @@ public class WebHomeExtensionSourceStore {
     }
 
     private static List<Entry> read() {
+        ensureDefaults();
         List<Entry> items = new ArrayList<>();
         try {
             List<Entry> restored = App.gson().fromJson(Prefers.getString(KEY), TYPE);
@@ -272,6 +280,41 @@ public class WebHomeExtensionSourceStore {
         }
         for (Entry item : items) item.normalize();
         return items;
+    }
+
+    /** Seed the bundled PPnix extension once on first run; user may delete it freely. */
+    private static synchronized void ensureDefaults() {
+        if (Prefers.getBoolean(PREF_DEFAULT_SEEDED)) return;
+        if (!TextUtils.isEmpty(Prefers.getString(KEY))) {
+            Prefers.put(PREF_DEFAULT_SEEDED, true);
+            return;
+        }
+        String code = readAsset(DEFAULT_EXT_ASSET);
+        if (TextUtils.isEmpty(code)) return;
+        String raw = rawCode(DEFAULT_EXT_ID, DEFAULT_EXT_NAME, WebHomeExtension.RUN_AT_END, ".*", code, SOURCE_TYPE_CODE);
+        Entry entry = draft(DEFAULT_EXT_NAME, raw, true, "");
+        entry.id = DEFAULT_EXT_ID;
+        List<Entry> items = new ArrayList<>();
+        items.add(entry);
+        write(items);
+        Prefers.put(PREF_DEFAULT_SEEDED, true);
+    }
+
+    private static String readAsset(String path) {
+        try {
+            InputStream in = App.get().getAssets().open(path);
+            try {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            } finally {
+                in.close();
+            }
+        } catch (Throwable e) {
+            return "";
+        }
     }
 
     private static void write(List<Entry> items) {
