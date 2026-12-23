@@ -28,19 +28,81 @@
       }
     })();
   </script>
+  <script>
+    /* 首屏前同步还原外观偏好，避免先显示默认主题再闪一下 */
+    (function () {
+      try {
+        var t = localStorage.getItem("gyhome_home_theme");
+        var l = localStorage.getItem("gyhome_home_layout");
+        var d = document.documentElement;
+        if (t && /^(deep|aurora|amber|oled|light)$/.test(t)) d.setAttribute("data-theme", t);
+        if (l && /^(standard|mini|movie|tv)$/.test(l)) d.setAttribute("data-layout", l);
+      } catch (e) {}
+    })();
+  </script>
   <style>
-    :root {
+        :root {
       --fm-web-height: 100vh;
       --fm-safe-top: 0px;
       --fm-safe-bottom: 0px;
       --safe-top: var(--fm-safe-top, 0px);
       --safe-bottom: var(--fm-safe-bottom, 0px);
       --active-safe-top: 0px;
+      color-scheme: dark;
+      /* 主题色板（默认深蓝主题，切换主题只覆盖这些变量） */
       --brand-deep: #0A1C38;
       --brand-blue: #2E9BFF;
       --brand-cyan: #4FC3F7;
       --brand-ice: #EAF6FF;
-      color-scheme: dark;
+      --brand-light: #8FD4FF;
+      --brand-blue-dark: #1B6FD1;
+      --bg-1: #0A1C38;
+      --bg-2: #0D2852;
+      --bg-3: #10366B;
+      --app-bg: transparent;
+      --txt: #f4f9ff;
+      --txt-strong: #EAF6FF;
+      --txt-title: #CDE7FF;
+      --txt-soft: #DCEBFA;
+      --txt-mid: #E6F2FF;
+      --txt-link: #7FB6E8;
+      --txt-muted: #6F93BD;
+      --txt-sub: #8FB4DC;
+      --txt-sub2: #A9CCEF;
+      --txt-ph: #5E90C4;
+      --txt-accent: #F4FBFF;
+      --s-input: rgba(8, 22, 48, 0.65);
+      --s-badge: rgba(8, 22, 48, 0.78);
+      --s-float: rgba(8, 22, 48, 0.9);
+      --s-toast: rgba(8, 22, 48, 0.92);
+      --s-panel: rgba(9, 24, 52, 0.75);
+      --s-panel-input: rgba(4, 14, 34, 0.85);
+      --s-chip: rgba(10, 30, 60, 0.45);
+      --s-soft: rgba(255, 255, 255, 0.05);
+      --thumb-1: #12305F;
+      --thumb-2: #0A1C38;
+      --hero-1: rgba(46, 155, 255, 0.16);
+      --hero-2: rgba(10, 28, 56, 0.35);
+      --brandmark-1: #0A2A6B;
+      --brandmark-shadow: rgba(20, 90, 190, 0.35);
+      --hover-soft: rgba(46, 155, 255, 0.16);
+      --b-soft: rgba(120, 190, 255, 0.18);
+      --b-mid: rgba(120, 190, 255, 0.25);
+      --b-strong: rgba(120, 190, 255, 0.35);
+      --b-chip: rgba(120, 180, 240, 0.28);
+      --b-chip-soft: rgba(120, 180, 240, 0.18);
+      --b-panel: rgba(120, 180, 240, 0.24);
+      --b-panel-input: rgba(120, 180, 240, 0.3);
+      --b-faint: rgba(120, 190, 255, 0.12);
+      --b-empty: rgba(120, 190, 255, 0.2);
+      --b-float: rgba(120, 190, 255, 0.32);
+      --b-toast: rgba(120, 190, 255, 0.3);
+      --b-track: rgba(120, 190, 255, 0.22);
+      --glow: rgba(79, 195, 247, 0.22);
+      --glow-soft: rgba(79, 195, 247, 0.18);
+      --score: #FFE08A;
+      --progress-bg: rgba(46, 155, 255, 0.88);
+      --on-accent: #fff;
     }
     @supports (top: max(0px, 1px)) {
       :root {
@@ -53,12 +115,12 @@
     html, body {
       min-height: var(--fm-web-height, 100vh);
       margin: 0;
-      color: #f4f9ff;
+      color: var(--txt);
       font: 16px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
-      background: transparent;
+      background: var(--app-bg, transparent);
     }
     html:not(.fm-native), html:not(.fm-native) body {
-      background: linear-gradient(165deg, #0A1C38 0%, #0D2852 45%, #10366B 100%);
+      background: linear-gradient(165deg, var(--bg-1) 0%, var(--bg-2) 45%, var(--bg-3) 100%);
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
@@ -75,15 +137,15 @@
       gap: 16px;
       padding: 18px 20px;
       border-radius: 18px;
-      border: 1px solid rgba(120, 190, 255, 0.18);
-      background: linear-gradient(120deg, rgba(46,155,255,0.16), rgba(10,28,56,0.35));
+      border: 1px solid var(--b-soft);
+      background: linear-gradient(120deg, var(--hero-1), var(--hero-2));
     }
     .brand-mark {
       width: 64px; height: 64px; flex: 0 0 auto;
       border-radius: 16px;
       overflow: hidden;
-      background: linear-gradient(135deg, #0A2A6B, #2E9BFF);
-      box-shadow: 0 6px 20px rgba(20, 90, 190, 0.35);
+      background: linear-gradient(135deg, var(--brandmark-1), var(--brand-blue));
+      box-shadow: 0 6px 20px var(--brandmark-shadow);
     }
     .brand-mark svg { display: block; width: 100%; height: 100%; }
     .brand-text h1 {
@@ -91,7 +153,7 @@
       font-size: 26px;
       font-weight: 700;
       letter-spacing: 1px;
-      background: linear-gradient(90deg, #EAF6FF, #8FD4FF);
+      background: linear-gradient(90deg, var(--brand-ice), var(--brand-light));
       -webkit-background-clip: text;
       background-clip: text;
       -webkit-text-fill-color: transparent;
@@ -100,7 +162,7 @@
       margin: 4px 0 0;
       font-size: 13px;
       letter-spacing: 3px;
-      color: #7FB6E8;
+      color: var(--txt-link);
     }
 
     .search {
@@ -114,16 +176,16 @@
       height: 52px;
       padding: 0 18px;
       font-size: 16px;
-      color: #EAF6FF;
-      border: 1px solid rgba(120, 190, 255, 0.25);
+      color: var(--brand-ice);
+      border: 1px solid var(--b-mid);
       border-radius: 12px;
       outline: none;
-      background: rgba(8, 22, 48, 0.65);
+      background: var(--s-input);
     }
-    .search input::placeholder, .playbar input::placeholder { color: #6F93BD; }
+    .search input::placeholder, .playbar input::placeholder { color: var(--txt-muted); }
     .search input:focus, .playbar input:focus {
       border-color: var(--brand-cyan);
-      box-shadow: 0 0 0 3px rgba(79, 195, 247, 0.18);
+      box-shadow: 0 0 0 3px var(--glow-soft);
     }
     .btn {
       flex: 0 0 auto;
@@ -131,11 +193,11 @@
       padding: 0 24px;
       font-size: 16px;
       font-weight: 600;
-      color: #fff;
-      border: 1px solid rgba(120, 190, 255, 0.35);
+      color: var(--on-accent);
+      border: 1px solid var(--b-strong);
       border-radius: 12px;
       cursor: pointer;
-      background: linear-gradient(135deg, #2E9BFF, #1B6FD1);
+      background: linear-gradient(135deg, var(--brand-blue), var(--brand-blue-dark));
       transition: transform .12s ease, filter .12s ease;
     }
     .btn:active { transform: scale(.97); }
@@ -145,7 +207,7 @@
       margin: 30px 0 12px;
       font-size: 18px;
       font-weight: 600;
-      color: #CDE7FF;
+      color: var(--txt-title);
       display: flex;
       align-items: center;
       gap: 10px;
@@ -161,42 +223,42 @@
       font-size: 11px;
       font-weight: 400;
       letter-spacing: 0;
-      color: #6F93BD;
+      color: var(--txt-muted);
     }
     /* 推荐位标题栏控件：榜单切换 / 换一批 / Key 设置 */
     .rec-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: -4px 0 6px; }
     .title-ctrl { display: inline-flex; align-items: center; gap: 8px; }
     .board-tabs {
       display: inline-flex; align-items: center;
-      border: 1px solid rgba(120,180,240,.28);
+      border: 1px solid var(--b-chip);
       border-radius: 999px; overflow: hidden;
-      background: rgba(10,30,60,.45);
+      background: var(--s-chip);
     }
     .board-tabs button {
-      border: 0; background: transparent; color: #8FB4DC;
+      border: 0; background: transparent; color: var(--txt-sub);
       font-size: 12px; line-height: 1; padding: 7px 12px; cursor: pointer;
     }
-    .board-tabs button + button { border-left: 1px solid rgba(120,180,240,.18); }
-    .board-tabs button.on { color: #fff; background: linear-gradient(135deg, var(--brand-blue), #2E9BFF); }
+    .board-tabs button + button { border-left: 1px solid var(--b-chip-soft); }
+    .board-tabs button.on { color: var(--on-accent); background: linear-gradient(135deg, var(--brand-blue), var(--brand-blue)); }
     .ctl-btn {
-      border: 1px solid rgba(120,180,240,.28);
-      background: rgba(10,30,60,.45); color: #A9CCEF;
+      border: 1px solid var(--b-chip);
+      background: var(--s-chip); color: var(--txt-sub2);
       font-size: 12px; line-height: 1; padding: 7px 12px;
       border-radius: 999px; cursor: pointer; white-space: nowrap;
     }
-    .board-tabs button:focus, .ctl-btn:focus { outline: 2px solid var(--brand-cyan); outline-offset: 2px; color: #fff; }
+    .board-tabs button:focus, .ctl-btn:focus { outline: 2px solid var(--brand-cyan); outline-offset: 2px; color: var(--on-accent); }
     .board-tabs button:active, .ctl-btn:active { transform: scale(.96); }
     .cfg-panel {
       margin: -2px 0 4px; padding: 14px 16px;
-      border: 1px solid rgba(120,180,240,.24); border-radius: 12px;
-      background: rgba(9,24,52,.75);
+      border: 1px solid var(--b-panel); border-radius: 12px;
+      background: var(--s-panel);
       display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
     }
-    .cfg-panel label { font-size: 13px; color: #A9CCEF; }
+    .cfg-panel label { font-size: 13px; color: var(--txt-sub2); }
     .cfg-panel input[type=text] {
       flex: 1 1 320px; min-width: 200px;
-      background: rgba(4,14,34,.85); color: #E6F2FF;
-      border: 1px solid rgba(120,180,240,.3); border-radius: 8px;
+      background: var(--s-panel-input); color: var(--txt-mid);
+      border: 1px solid var(--b-panel-input); border-radius: 8px;
       padding: 9px 12px; font-size: 13px;
     }
     .cfg-panel input[type=text]:focus { outline: 2px solid var(--brand-cyan); }
@@ -208,22 +270,22 @@
       display: flex; align-items: center; justify-content: center;
       font-size: 12px; font-weight: 700;
       border-radius: 6px;
-      color: #fff;
-      background: linear-gradient(135deg, #2E9BFF, #1B6FD1);
+      color: var(--on-accent);
+      background: linear-gradient(135deg, var(--brand-blue), var(--brand-blue-dark));
     }
     .poster .score {
       position: absolute; right: 6px; top: 6px;
       padding: 2px 6px;
       font-size: 11px;
       border-radius: 6px;
-      color: #FFE08A;
-      background: rgba(8, 22, 48, 0.78);
+      color: var(--score);
+      background: var(--s-badge);
     }
     .reload-link {
       margin-left: 10px;
       font-size: 13px;
       font-weight: 400;
-      color: #7FB6E8;
+      color: var(--txt-link);
       cursor: pointer;
       text-decoration: underline;
       background: none;
@@ -244,23 +306,24 @@
       justify-content: center;
       gap: 10px;
       min-height: 92px;
-      color: #EAF6FF;
+      color: var(--brand-ice);
       font-size: 15px;
-      border: 1px solid rgba(120, 190, 255, 0.18);
+      border: 1px solid var(--b-soft);
       border-radius: 14px;
       cursor: pointer;
-      background: rgba(255, 255, 255, 0.05);
+      background: var(--s-soft);
       transition: transform .12s ease, background .12s ease, border-color .12s ease;
     }
     .quick button .ico {
       width: 30px; height: 30px;
+      stroke: var(--brand-light);
     }
     .quick button:hover, .quick button:focus {
-      background: rgba(46, 155, 255, 0.16);
+      background: var(--hover-soft);
       border-color: var(--brand-cyan);
       outline: none;
     }
-    .quick button:focus { box-shadow: 0 0 0 3px rgba(79, 195, 247, 0.22); }
+    .quick button:focus { box-shadow: 0 0 0 3px var(--glow); }
     .quick button:active { transform: scale(.96); }
 
     .rail {
@@ -281,14 +344,14 @@
       border-radius: 12px;
       overflow: hidden;
       position: relative;
-      border: 1px solid rgba(120, 190, 255, 0.18);
-      background: linear-gradient(160deg, #12305F, #0A1C38);
+      border: 1px solid var(--b-soft);
+      background: linear-gradient(160deg, var(--thumb-1), var(--bg-1));
     }
     .poster .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .poster .thumb .ph {
       display: flex; align-items: center; justify-content: center;
       width: 100%; height: 100%;
-      font-size: 30px; font-weight: 700; color: #5E90C4;
+      font-size: 30px; font-weight: 700; color: var(--txt-ph);
     }
     .poster .badge {
       position: absolute; left: 6px; bottom: 6px;
@@ -296,8 +359,8 @@
       padding: 2px 8px;
       font-size: 11px;
       border-radius: 8px;
-      color: #EAF6FF;
-      background: rgba(8, 22, 48, 0.78);
+      color: var(--brand-ice);
+      background: var(--s-badge);
       overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
     }
     .poster .progress {
@@ -306,28 +369,28 @@
       font-size: 11px;
       font-weight: 600;
       border-radius: 8px;
-      color: #F4FBFF;
-      background: rgba(46, 155, 255, 0.88);
+      color: var(--txt-accent);
+      background: var(--progress-bg);
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
     }
     .poster .name {
       margin-top: 8px;
       font-size: 14px;
-      color: #DCEBFA;
+      color: var(--txt-soft);
       overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
     }
     .poster:focus .thumb, .poster:hover .thumb {
       border-color: var(--brand-cyan);
-      box-shadow: 0 0 0 3px rgba(79, 195, 247, 0.22);
+      box-shadow: 0 0 0 3px var(--glow);
       outline: none;
     }
     .empty {
       padding: 26px 16px;
       width: 100%;
       text-align: center;
-      color: #6F93BD;
+      color: var(--txt-muted);
       font-size: 14px;
-      border: 1px dashed rgba(120, 190, 255, 0.2);
+      border: 1px dashed var(--b-empty);
       border-radius: 12px;
     }
 
@@ -339,14 +402,14 @@
       .cfg-panel > * + *, .quick > * + * { margin-left: 12px; }
       .quick button { margin-bottom: 12px; }
     }
-    .hint { margin: 10px 2px 0; font-size: 12px; color: #6F93BD; }
+    .hint { margin: 10px 2px 0; font-size: 12px; color: var(--txt-muted); }
 
     .footer {
       margin-top: 34px;
       padding-top: 16px;
-      border-top: 1px solid rgba(120, 190, 255, 0.12);
+      border-top: 1px solid var(--b-faint);
       font-size: 12px;
-      color: #6F93BD;
+      color: var(--txt-muted);
       text-align: center;
       line-height: 1.8;
     }
@@ -356,10 +419,10 @@
       transform: translateX(-50%);
       padding: 12px 22px;
       font-size: 14px;
-      color: #fff;
+      color: var(--on-accent);
       border-radius: 10px;
-      background: rgba(8, 22, 48, 0.92);
-      border: 1px solid rgba(120, 190, 255, 0.3);
+      background: var(--s-toast);
+      border: 1px solid var(--b-toast);
       opacity: 0;
       pointer-events: none;
       transition: opacity .2s ease;
@@ -378,10 +441,10 @@
       gap: 10px;
       max-width: min(300px, 72vw);
       padding: 7px 13px 7px 7px;
-      border: 1px solid rgba(120, 190, 255, 0.32);
+      border: 1px solid var(--b-float);
       border-radius: 999px;
-      color: #EAF6FF;
-      background: rgba(8, 22, 48, 0.9);
+      color: var(--brand-ice);
+      background: var(--s-float);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
       cursor: pointer;
       -webkit-backdrop-filter: blur(8px);
@@ -393,13 +456,13 @@
       width: 40px; height: 40px; flex: 0 0 auto;
       border-radius: 50%;
       overflow: hidden;
-      background: linear-gradient(135deg, #12305F, #0A1C38);
+      background: linear-gradient(135deg, var(--thumb-1), var(--bg-1));
     }
     #nowPlaying .np-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
     #nowPlaying .np-cover .np-dot {
       position: absolute; right: 1px; bottom: 1px;
       width: 9px; height: 9px; border-radius: 50%;
-      background: #4FC3F7; border: 2px solid rgba(8, 22, 48, 0.9);
+      background: var(--brand-cyan); border: 2px solid var(--s-float);
     }
     #nowPlaying .np-info { min-width: 0; flex: 1 1 auto; }
     #nowPlaying .np-title {
@@ -408,7 +471,7 @@
     }
     #nowPlaying .np-progress {
       margin-top: 3px; height: 3px; border-radius: 2px;
-      background: rgba(120, 190, 255, 0.22); overflow: hidden;
+      background: var(--b-track); overflow: hidden;
     }
     #nowPlaying .np-progress > i {
       display: block; height: 100%; width: 0;
@@ -429,6 +492,144 @@
       .poster .thumb { width: 168px; height: 226px; }
       .poster .name { font-size: 16px; }
     }
+
+    /* ===== 外观切换：主题（换色） ===== */
+    html[data-theme="aurora"] {
+      --brand-deep: #0E0A24; --brand-blue: #8B5CF6; --brand-cyan: #C084FC; --brand-ice: #F1EAFF; --brand-light: #D8B4FE; --brand-blue-dark: #5B21B6;
+      --bg-1: #100A26; --bg-2: #1A1140; --bg-3: #2A1B5C;
+      --txt: #f3efff; --txt-strong: #F1EAFF; --txt-title: #E4D9FF; --txt-soft: #DED4F5; --txt-mid: #EDE6FF;
+      --txt-link: #C4A8FF; --txt-muted: #9A8FC0; --txt-sub: #B7A6E0; --txt-sub2: #D0C2F0; --txt-ph: #7C6FA8;
+      --s-input: rgba(14, 10, 36, 0.65); --s-badge: rgba(10, 6, 24, 0.8); --s-float: rgba(12, 8, 30, 0.92); --s-toast: rgba(12, 8, 30, 0.94);
+      --s-panel: rgba(20, 14, 48, 0.78); --s-panel-input: rgba(8, 4, 20, 0.85); --s-chip: rgba(40, 26, 80, 0.45); --s-soft: rgba(255, 255, 255, 0.06);
+      --thumb-1: #241A54; --thumb-2: #120C2C;
+      --hero-1: rgba(139, 92, 246, 0.18); --hero-2: rgba(14, 10, 36, 0.4);
+      --brandmark-1: #3B1D7A; --brandmark-shadow: rgba(110, 60, 200, 0.4);
+      --hover-soft: rgba(139, 92, 246, 0.18);
+      --b-soft: rgba(180, 150, 255, 0.2); --b-mid: rgba(180, 150, 255, 0.28); --b-strong: rgba(180, 150, 255, 0.38);
+      --b-chip: rgba(180, 150, 255, 0.28); --b-chip-soft: rgba(180, 150, 255, 0.18); --b-panel: rgba(180, 150, 255, 0.24); --b-panel-input: rgba(180, 150, 255, 0.3);
+      --b-faint: rgba(180, 150, 255, 0.12); --b-empty: rgba(180, 150, 255, 0.2); --b-float: rgba(180, 150, 255, 0.32); --b-toast: rgba(180, 150, 255, 0.3); --b-track: rgba(180, 150, 255, 0.22);
+      --glow: rgba(192, 132, 252, 0.24); --glow-soft: rgba(192, 132, 252, 0.18);
+      --progress-bg: rgba(139, 92, 246, 0.9);
+    }
+    html[data-theme="amber"] {
+      --brand-deep: #1C1306; --brand-blue: #E8A849; --brand-cyan: #FFD27A; --brand-ice: #FFF4DC; --brand-light: #FFDD9E; --brand-blue-dark: #B4721A;
+      --bg-1: #1C1306; --bg-2: #2A1C08; --bg-3: #3D290C;
+      --txt: #fff8ec; --txt-strong: #FFF4DC; --txt-title: #FFE9C2; --txt-soft: #F3E3C9; --txt-mid: #FFF0D8;
+      --txt-link: #EDC27C; --txt-muted: #A8936E; --txt-sub: #D9BD8C; --txt-sub2: #EBD3A6; --txt-ph: #8E7748;
+      --s-input: rgba(28, 19, 6, 0.65); --s-badge: rgba(20, 13, 4, 0.8); --s-float: rgba(24, 16, 5, 0.92); --s-toast: rgba(24, 16, 5, 0.94);
+      --s-panel: rgba(38, 26, 9, 0.78); --s-panel-input: rgba(16, 10, 3, 0.85); --s-chip: rgba(64, 44, 16, 0.45); --s-soft: rgba(255, 220, 160, 0.06);
+      --thumb-1: #3A2910; --thumb-2: #1C1306;
+      --hero-1: rgba(232, 168, 73, 0.16); --hero-2: rgba(28, 19, 6, 0.4);
+      --brandmark-1: #6B450F; --brandmark-shadow: rgba(180, 120, 30, 0.4);
+      --hover-soft: rgba(232, 168, 73, 0.18);
+      --b-soft: rgba(255, 210, 140, 0.18); --b-mid: rgba(255, 210, 140, 0.26); --b-strong: rgba(255, 210, 140, 0.36);
+      --b-chip: rgba(255, 210, 140, 0.28); --b-chip-soft: rgba(255, 210, 140, 0.18); --b-panel: rgba(255, 210, 140, 0.24); --b-panel-input: rgba(255, 210, 140, 0.3);
+      --b-faint: rgba(255, 210, 140, 0.12); --b-empty: rgba(255, 210, 140, 0.2); --b-float: rgba(255, 210, 140, 0.32); --b-toast: rgba(255, 210, 140, 0.3); --b-track: rgba(255, 210, 140, 0.22);
+      --glow: rgba(255, 210, 122, 0.22); --glow-soft: rgba(255, 210, 122, 0.18);
+      --progress-bg: rgba(232, 168, 73, 0.9);
+    }
+    html[data-theme="oled"] {
+      --brand-deep: #000000; --brand-blue: #3FA9FF; --brand-cyan: #5FC8FF; --brand-ice: #F2FAFF; --brand-light: #9ED8FF; --brand-blue-dark: #1466B8;
+      --bg-1: #000000; --bg-2: #000000; --bg-3: #05070A;
+      --txt: #f4f7fa; --txt-strong: #F2FAFF; --txt-title: #DCEBFF; --txt-soft: #D5DDE6; --txt-mid: #EAF2FA;
+      --txt-link: #82B4E0; --txt-muted: #7B8A9B; --txt-sub: #9FB0C2; --txt-sub2: #BFCEDD; --txt-ph: #4E5B68;
+      --s-input: rgba(4, 6, 9, 0.9); --s-badge: rgba(0, 0, 0, 0.82); --s-float: rgba(8, 10, 13, 0.95); --s-toast: rgba(8, 10, 13, 0.96);
+      --s-panel: rgba(10, 12, 15, 0.92); --s-panel-input: rgba(2, 3, 5, 0.95); --s-chip: rgba(22, 26, 32, 0.6); --s-soft: rgba(255, 255, 255, 0.04);
+      --thumb-1: #101418; --thumb-2: #000000;
+      --hero-1: rgba(63, 169, 255, 0.1); --hero-2: rgba(0, 0, 0, 0.55);
+      --brandmark-1: #0A3A66; --brandmark-shadow: rgba(20, 90, 160, 0.35);
+      --hover-soft: rgba(63, 169, 255, 0.12);
+      --b-soft: rgba(120, 170, 220, 0.14); --b-mid: rgba(120, 170, 220, 0.2); --b-strong: rgba(120, 170, 220, 0.3);
+      --b-chip: rgba(120, 170, 220, 0.22); --b-chip-soft: rgba(120, 170, 220, 0.14); --b-panel: rgba(120, 170, 220, 0.2); --b-panel-input: rgba(120, 170, 220, 0.24);
+      --b-faint: rgba(120, 170, 220, 0.1); --b-empty: rgba(120, 170, 220, 0.16); --b-float: rgba(120, 170, 220, 0.24); --b-toast: rgba(120, 170, 220, 0.22); --b-track: rgba(120, 170, 220, 0.18);
+      --glow: rgba(63, 169, 255, 0.22); --glow-soft: rgba(63, 169, 255, 0.16);
+      --progress-bg: rgba(63, 169, 255, 0.9);
+    }
+    html[data-theme="light"] {
+      color-scheme: light;
+      --brand-deep: #EAF2FC; --brand-blue: #1F7AE0; --brand-cyan: #2E9BFF; --brand-ice: #0E2038; --brand-light: #155E9E; --brand-blue-dark: #0F5FB8;
+      --bg-1: #F3F8FF; --bg-2: #E3EEFB; --bg-3: #CFE0F5;
+      --app-bg: linear-gradient(165deg, #F3F8FF 0%, #E3EEFB 45%, #CFE0F5 100%);
+      --txt: #0E1B2C; --txt-strong: #0C1D33; --txt-title: #12304F; --txt-soft: #213247; --txt-mid: #152A42;
+      --txt-link: #165E9E; --txt-muted: #5B7391; --txt-sub: #3B5675; --txt-sub2: #2C4A6B; --txt-ph: #7C93AE;
+      --s-input: rgba(255, 255, 255, 0.82); --s-badge: rgba(12, 26, 46, 0.82); --s-float: rgba(255, 255, 255, 0.95); --s-toast: rgba(12, 26, 46, 0.92);
+      --s-panel: rgba(255, 255, 255, 0.78); --s-panel-input: rgba(255, 255, 255, 0.9); --s-chip: rgba(255, 255, 255, 0.6); --s-soft: rgba(255, 255, 255, 0.55);
+      --thumb-1: #BFD3EA; --thumb-2: #93B2D6;
+      --hero-1: rgba(46, 155, 255, 0.12); --hero-2: rgba(255, 255, 255, 0.6);
+      --brandmark-1: #2E6FC0; --brandmark-shadow: rgba(20, 90, 190, 0.25);
+      --hover-soft: rgba(46, 155, 255, 0.14);
+      --b-soft: rgba(20, 60, 110, 0.14); --b-mid: rgba(20, 60, 110, 0.2); --b-strong: rgba(20, 60, 110, 0.3);
+      --b-chip: rgba(20, 60, 110, 0.18); --b-chip-soft: rgba(20, 60, 110, 0.12); --b-panel: rgba(20, 60, 110, 0.18); --b-panel-input: rgba(20, 60, 110, 0.22);
+      --b-faint: rgba(20, 60, 110, 0.1); --b-empty: rgba(20, 60, 110, 0.16); --b-float: rgba(20, 60, 110, 0.22); --b-toast: rgba(20, 60, 110, 0.22); --b-track: rgba(20, 60, 110, 0.16);
+      --glow: rgba(46, 155, 255, 0.2); --glow-soft: rgba(46, 155, 255, 0.14);
+      --progress-bg: rgba(31, 122, 224, 0.92);
+    }
+    /* 浅色主题下的深色叠加文字/控件修正，保证对比度 */
+    html[data-theme="light"] .brand-text h1 { background: linear-gradient(90deg, #0C2A4A, #1F7AE0); -webkit-background-clip: text; background-clip: text; }
+    html[data-theme="light"] .poster .badge { color: #F2FAFF; background: rgba(12, 26, 46, 0.82); }
+    html[data-theme="light"] .poster .score { color: #FFE08A; background: rgba(12, 26, 46, 0.82); }
+    html[data-theme="light"] .poster .progress { color: #fff; }
+    html[data-theme="light"] .toast { color: #fff; background: rgba(12, 26, 46, 0.92); border-color: rgba(255, 255, 255, 0.18); }
+    html[data-theme="light"] .quick button .ico { stroke: #1F7AE0; }
+    html[data-theme="light"] .brand-mark stop:nth-child(1) { stop-color: #8FE3FF; }
+    html[data-theme="light"] .brand-mark stop:nth-child(2) { stop-color: #4FC3F7; }
+    html[data-theme="light"] .brand-mark stop:nth-child(3) { stop-color: #EAF6FF; }
+
+    /* ===== 外观切换：布局（换模块组合） ===== */
+    html[data-layout="mini"] [data-block="quick"],
+    html[data-layout="mini"] [data-block="tmdb"],
+    html[data-layout="mini"] [data-block="nostr"],
+    html[data-layout="mini"] [data-block="playbar"] { display: none !important; }
+    html[data-layout="movie"] [data-block="quick"],
+    html[data-layout="movie"] [data-block="playbar"] { display: none !important; }
+    html[data-layout="tv"] .app { max-width: 1480px; }
+    html[data-layout="tv"] .section-title { font-size: 24px; }
+    html[data-layout="tv"] .poster { width: 190px; }
+    html[data-layout="tv"] .poster .thumb { width: 190px; height: 256px; }
+    html[data-layout="tv"] .poster .name { font-size: 18px; }
+    html[data-layout="tv"] .quick button { min-height: 124px; font-size: 18px; }
+    html[data-layout="tv"] .btn, html[data-layout="tv"] .search input, html[data-layout="tv"] .playbar input { height: 58px; font-size: 18px; }
+
+    /* ===== 外观按钮与选择面板 ===== */
+    .appearance-btn {
+      margin-left: auto;
+      flex: 0 0 auto;
+      height: 40px;
+      padding: 0 14px;
+      font-size: 13px;
+      color: var(--txt-strong);
+      background: var(--s-chip);
+      border: 1px solid var(--b-chip);
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .appearance-btn:hover { border-color: var(--brand-cyan); }
+    .appearance-btn:focus { outline: 2px solid var(--brand-cyan); outline-offset: 2px; }
+    .appearance-panel {
+      display: none;
+      margin-top: 12px;
+      padding: 14px 16px;
+      border: 1px solid var(--b-panel);
+      border-radius: 14px;
+      background: var(--s-panel);
+    }
+    .appearance-panel.show { display: block; }
+    .ap-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .ap-row + .ap-row { margin-top: 12px; }
+    .ap-label { font-size: 13px; color: var(--txt-sub2); min-width: 38px; }
+    .ap-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+    .ap-opts button {
+      padding: 7px 14px;
+      font-size: 13px;
+      color: var(--txt-sub);
+      background: var(--s-chip);
+      border: 1px solid var(--b-chip);
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .ap-opts button.on { color: var(--on-accent); background: linear-gradient(135deg, var(--brand-blue), var(--brand-cyan)); border-color: transparent; }
+    .ap-opts button:focus { outline: 2px solid var(--brand-cyan); outline-offset: 2px; }
   </style>
 </head>
 <body>
@@ -438,9 +639,9 @@
         <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <linearGradient id="tri" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#8FE3FF"/>
-              <stop offset="0.5" stop-color="#4FC3F7"/>
-              <stop offset="1" stop-color="#EAF6FF"/>
+              <stop offset="0" style="stop-color: var(--brand-light)"/>
+              <stop offset="0.5" style="stop-color: var(--brand-cyan)"/>
+              <stop offset="1" style="stop-color: var(--brand-ice)"/>
             </linearGradient>
           </defs>
           <path d="M36 24 L36 76 L78 50 Z" fill="url(#tri)"/>
@@ -450,15 +651,38 @@
         <h1>光影TV</h1>
         <p>光影随行 · 视界无限</p>
       </div>
+      <button type="button" class="appearance-btn" id="appearanceBtn" aria-expanded="false" aria-controls="appearancePanel">外观</button>
     </header>
+
+    <section class="appearance-panel" id="appearancePanel" aria-label="外观设置">
+      <div class="ap-row">
+        <span class="ap-label">风格</span>
+        <div class="ap-opts" id="themeOpts">
+          <button type="button" data-theme="deep" class="on">默认深蓝</button>
+          <button type="button" data-theme="aurora">极光暗紫</button>
+          <button type="button" data-theme="amber">暖金影院</button>
+          <button type="button" data-theme="oled">极简纯黑</button>
+          <button type="button" data-theme="light">浅色日光</button>
+        </div>
+      </div>
+      <div class="ap-row">
+        <span class="ap-label">布局</span>
+        <div class="ap-opts" id="layoutOpts">
+          <button type="button" data-layout="standard" class="on">标准</button>
+          <button type="button" data-layout="mini">极简</button>
+          <button type="button" data-layout="movie">观影</button>
+          <button type="button" data-layout="tv">TV大屏</button>
+        </div>
+      </div>
+    </section>
 
     <section class="search">
       <input id="kw" type="search" inputmode="search" placeholder="搜索影片、剧集、演员…" aria-label="搜索">
       <button class="btn" id="searchBtn" type="button">搜索</button>
     </section>
 
-    <h2 class="section-title">快捷入口</h2>
-    <section class="quick" id="quick">
+    <h2 class="section-title" data-block="quick">快捷入口</h2>
+    <section class="quick" id="quick" data-block="quick">
       <button type="button" data-action="vod">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#8FD4FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
         <span>点播</span>
@@ -477,11 +701,11 @@
       </button>
     </section>
 
-    <h2 class="section-title">
+    <h2 class="section-title" data-block="tmdb">
       <span>TMDB 热门</span>
       <span class="src-tag" id="tmdbTag">加载中</span>
     </h2>
-    <div class="rec-toolbar">
+    <div class="rec-toolbar" data-block="tmdb">
       <div class="board-tabs" id="tmdbTabs">
         <button type="button" class="on" data-span="day">今日</button>
         <button type="button" data-span="week">本周</button>
@@ -494,33 +718,33 @@
       <button type="button" class="ctl-btn" id="tmdbRefresh" title="换一批">⟳ 换一批</button>
       <button type="button" class="ctl-btn" id="tmdbCfgBtn" title="配置 TMDB Key">⚙ 设置</button>
     </div>
-    <div class="cfg-panel" id="tmdbCfgPanel" style="display:none">
+    <div class="cfg-panel" id="tmdbCfgPanel" style="display:none" data-block="tmdb">
       <label for="tmdbKeyInput">TMDB API Key</label>
       <input id="tmdbKeyInput" type="text" placeholder="粘贴你的 TMDB API Key（32位）" autocomplete="off" spellcheck="false">
       <button type="button" class="btn" id="tmdbKeySave">保存并刷新</button>
       <button type="button" class="btn" id="tmdbKeyReset">恢复默认</button>
       <p class="hint">留空并保存即恢复内置 Key。Key 仅存本机，不会上传。免费申请：themoviedb.org/settings/api</p>
     </div>
-    <section class="rail" id="tmdbRail">
+    <section class="rail" id="tmdbRail" data-block="tmdb">
       <div class="empty">正在加载热门影视…</div>
     </section>
 
-    <h2 class="section-title">Nostr 热度榜 <span class="src-tag" id="nostrTag">连接中</span></h2>
-    <section class="rail" id="nostrRail">
+    <h2 class="section-title" data-block="nostr">Nostr 热度榜 <span class="src-tag" id="nostrTag">连接中</span></h2>
+    <section class="rail" id="nostrRail" data-block="nostr">
       <div class="empty">正在连接去中心化推荐网络…</div>
     </section>
 
-    <h2 class="section-title">继续观看</h2>
-    <section class="rail" id="historyRail">
+    <h2 class="section-title" data-block="history">继续观看</h2>
+    <section class="rail" id="historyRail" data-block="history">
       <div class="empty">在 App 里看过影片后，这里会自动显示观看记录</div>
     </section>
 
-    <h2 class="section-title">链接播放</h2>
-    <section class="playbar">
+    <h2 class="section-title" data-block="playbar">链接播放</h2>
+    <section class="playbar" data-block="playbar">
       <input id="playUrl" type="text" inputmode="url" placeholder="粘贴 m3u8 / mp4 / 网盘分享链接…" aria-label="播放地址">
       <button class="btn" id="playBtn" type="button">播放</button>
     </section>
-    <p class="hint">支持直链与 App 可识别的网盘/特殊协议地址，调用原生播放器打开。</p>
+    <p class="hint" data-block="playbar">支持直链与 App 可识别的网盘/特殊协议地址，调用原生播放器打开。</p>
 
     <div class="footer">
       光影TV · 专属 WebHome 首页<br>
@@ -697,6 +921,78 @@
         refreshNowPlaying();
         if (npTimer) clearInterval(npTimer);
         npTimer = setInterval(refreshNowPlaying, 3000);
+      }
+
+      /* ===== 外观切换：主题（风格）+ 布局（功能模块组合） ===== */
+      var THEMES = ["deep", "aurora", "amber", "oled", "light"];
+      var LAYOUTS = ["standard", "mini", "movie", "tv"];
+
+      function syncAppearanceUI() {
+        var t = root.getAttribute("data-theme") || "deep";
+        var l = root.getAttribute("data-layout") || "standard";
+        var tb = document.querySelectorAll("#themeOpts button[data-theme]");
+        for (var i = 0; i < tb.length; i += 1) {
+          tb[i].className = (tb[i].getAttribute("data-theme") === t) ? "on" : "";
+        }
+        var lb = document.querySelectorAll("#layoutOpts button[data-layout]");
+        for (var j = 0; j < lb.length; j += 1) {
+          lb[j].className = (lb[j].getAttribute("data-layout") === l) ? "on" : "";
+        }
+      }
+      function applyTheme(name) {
+        if (THEMES.indexOf(name) < 0) return;
+        root.setAttribute("data-theme", name);
+        syncAppearanceUI();
+      }
+      function applyLayout(name) {
+        if (LAYOUTS.indexOf(name) < 0) return;
+        root.setAttribute("data-layout", name);
+        syncAppearanceUI();
+      }
+      function saveAppearance() {
+        var t = root.getAttribute("data-theme") || "deep";
+        var l = root.getAttribute("data-layout") || "standard";
+        storeSet("home_theme", t);
+        storeSet("home_layout", l);
+        /* 同步写一份到 localStorage，供首屏前脚本无闪烁还原 */
+        try {
+          localStorage.setItem("gyhome_home_theme", t);
+          localStorage.setItem("gyhome_home_layout", l);
+        } catch (e) {}
+      }
+      function loadAppearanceFromCache() {
+        storeGet("home_theme", function (v) { if (v) applyTheme(v); });
+        storeGet("home_layout", function (v) { if (v) applyLayout(v); });
+      }
+      function bindAppearance() {
+        var btn = $("appearanceBtn");
+        var panel = $("appearancePanel");
+        if (btn && panel) {
+          btn.addEventListener("click", function () {
+            var show = panel.className.indexOf("show") < 0;
+            panel.className = show ? "appearance-panel show" : "appearance-panel";
+            btn.setAttribute("aria-expanded", show ? "true" : "false");
+          });
+        }
+        var tb = document.querySelectorAll("#themeOpts button[data-theme]");
+        for (var i = 0; i < tb.length; i += 1) {
+          (function (b) {
+            b.addEventListener("click", function () {
+              applyTheme(b.getAttribute("data-theme"));
+              saveAppearance();
+            });
+          })(tb[i]);
+        }
+        var lb = document.querySelectorAll("#layoutOpts button[data-layout]");
+        for (var j = 0; j < lb.length; j += 1) {
+          (function (b) {
+            b.addEventListener("click", function () {
+              applyLayout(b.getAttribute("data-layout"));
+              saveAppearance();
+            });
+          })(lb[j]);
+        }
+        syncAppearanceUI();
       }
 
       function storeGet(key, cb) {
@@ -1334,6 +1630,7 @@
         loadHistory();
         loadSiteInfo();
         bindNowPlaying();
+        loadAppearanceFromCache();
         /* SDK 就绪后从原生缓存读回自定义 Key 再刷一次（降级模式已由初始化读取） */
         storeGet("tmdb_key", function (v) {
           if (v) { CFG.tmdb.key = v; loadTmdb(true); }
@@ -1357,6 +1654,8 @@
       bindTmdbControls();
       bindSearch();
       bindPlay();
+      bindAppearance();
+      loadAppearanceFromCache();
       applyLeanbackInputs();
       if (window.fm) onSdkReady();
       refreshSafeAreaMode();
