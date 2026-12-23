@@ -1,16 +1,16 @@
 {
-  "name": "v5.6.6-202612231137",
-  "versionName": "5.6.6",
-  "desc": "v5.6.6-202612231137 - 5.6.6",
+  "name": "v5.6.7-202612231334",
+  "versionName": "5.6.7",
+  "desc": "v5.6.7-202612231334 - 5.6.7",
   "channel": "stable",
-  "code": 566,
-  "apk": "https://github.com/jxyang2025/oktv/releases/download/v5.6.6-202612231137/leanback-arm64_v8a.apk",
-  "size": 139180221,
-  "sha256": "58bd8e1ee35efbdf99add998fb8cf78e6749b88a9cbb21f731a8560a1fc65400",
+  "code": 567,
+  "apk": "https://github.com/jxyang2025/oktv/releases/download/v5.6.7-202612231334/leanback-arm64_v8a.apk",
+  "size": 139180873,
+  "sha256": "4bbf37872de2d1c031538a30f5556b4df82c121b2c073458647c2647ffcb8323",
   "downloads": {
     "github": {
-      "url": "https://github.com/jxyang2025/oktv/releases/download/v5.6.6-202612231137/leanback-arm64_v8a.apk"
+      "url": "https://github.com/jxyang2025/oktv/releases/download/v5.6.7-202612231334/leanback-arm64_v8a.apk"
     }
   },
-  "notes": "光影TV 5.6.6 正式版\n\n- 修复 PPnix 电影播放页标题显示为 URL：PUSH 播放场景优先采用传入的影片名\n- 修复 WebHome 首页「点播」空白：自动弹出点播源选择列表，选源仅本次会话生效\n- 原生首页加载失败时可一键恢复光影TV首页，不再污染默认首页\n- TV 版同步点播选源与临时切源逻辑\n- 四个版本同版发布：手机 arm64、电视 arm64、电视 32 位 armv7、电视通用版"
+  "notes": "光影TV 5.6.7 正式版\n\n- 重写更新下载器：取消 20 秒总时限，改为连接 12s / 读取 25s，彻底解决大包下载 timeout\n- 支持 update.apk.part 断点续传（HTTP Range）与慢速/断线自动切换线路，失败不再从头重下\n- 按实测速度追加 5 条备援镜像（github.chenc.dev / gh.monlor.com / gh-proxy.com / gh.acmsz.top / GitHub 直连）\n- 保留 5.6.6 的 PPnix 电影标题、WebHome 点播选源与 TV 版同步修复\n- 四个版本同版发布：手机 arm64、电视 arm64、电视 32 位 armv7、电视通用版"
 }
