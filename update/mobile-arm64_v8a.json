@@ -1,16 +1,16 @@
 {
-  "name": "v5.6.3-202612221502",
-  "versionName": "5.6.3",
-  "desc": "v5.6.3-202612221502 - 7100eb0",
+  "name": "v5.6.6-202612231137",
+  "versionName": "5.6.6",
+  "desc": "v5.6.6-202612231137 - 5.6.6",
   "channel": "stable",
-  "code": 563,
-  "apk": "https://github.com/jxyang2025/oktv/releases/download/v5.6.3-202612221502/mobile-arm64_v8a.apk",
-  "size": 144073595,
-  "sha256": "6473928b4b12d539fb52d7d1ca5950b2db106a712cfeb98ad397b0b87e14ef94",
+  "code": 566,
+  "apk": "https://github.com/jxyang2025/oktv/releases/download/v5.6.6-202612231137/mobile-arm64_v8a.apk",
+  "size": 144073599,
+  "sha256": "67cc68dd6c747109fbc5412f99b8dc3d25f87039e2e9abd40d8cb9b1eb29b935",
   "downloads": {
     "github": {
-      "url": "https://github.com/jxyang2025/oktv/releases/download/v5.6.3-202612221502/mobile-arm64_v8a.apk"
+      "url": "https://github.com/jxyang2025/oktv/releases/download/v5.6.6-202612231137/mobile-arm64_v8a.apk"
     }
   },
-  "notes": "光影TV 5.6.3 正式版\n\n- 修复部分仓库原生首页空白：WebHome 全屏状态不再污染原生首页\n- 切回原生仓库自动恢复工具栏、分类栏与内容区\n- 原生首页加载失败或无内容时提供明确提示与重试\n- 包含 5.6.2 的更新检测/下载优化、WebHome 扩展开关同步与版本显示统一\n- 四个版本同版发布：手机 arm64、电视 arm64、电视 32 位 armv7、电视通用版"
+  "notes": "光影TV 5.6.6 正式版\n\n- 修复 PPnix 电影播放页标题显示为 URL：PUSH 播放场景优先采用传入的影片名\n- 修复 WebHome 首页「点播」空白：自动弹出点播源选择列表，选源仅本次会话生效\n- 原生首页加载失败时可一键恢复光影TV首页，不再污染默认首页\n- TV 版同步点播选源与临时切源逻辑\n- 四个版本同版发布：手机 arm64、电视 arm64、电视 32 位 armv7、电视通用版"
 }
