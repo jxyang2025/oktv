@@ -1,18 +1,1 @@
-{
-  "spider": "",
-  "sites": [
-    {
-      "key": "juchangtv",
-      "name": "剧场tv",
-      "type": 3,
-      "api": "https://jxyang2025.github.io/oktv/juchangtv-spider.js",
-      "searchable": 1,
-      "changeable": 1,
-      "quickSearch": 1,
-      "timeout": 30,
-      "header": {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-      }
-    }
-  ]
-}
+ewogICJzcGlkZXIiOiAiIiwKICAic2l0ZXMiOiBbCiAgICB7CiAgICAgICJrZXkiOiAianVjaGFuZ3R2IiwKICAgICAgIm5hbWUiOiAi5Ymn5Zy6dHYiLAogICAgICAidHlwZSI6IDMsCiAgICAgICJhcGkiOiAiaHR0cHM6Ly9qeHlhbmcyMDI1LmdpdGh1Yi5pby9va3R2L2p1Y2hhbmd0di1zcGlkZXIuanMiLAogICAgICAic2VhcmNoYWJsZSI6IDEsCiAgICAgICJjaGFuZ2VhYmxlIjogMSwKICAgICAgInF1aWNrU2VhcmNoIjogMSwKICAgICAgInRpbWVvdXQiOiAzMCwKICAgICAgImhlYWRlciI6IHsKICAgICAgICAiVXNlci1BZ2VudCI6ICJNb3ppbGxhLzUuMCAoV2luZG93cyBOVCAxMC4wOyBXaW42NDsgeDY0KSBBcHBsZVdlYktpdC81MzcuMzYgKEtIVE1MLCBsaWtlIEdlY2tvKSBDaHJvbWUvMTIwLjAuMC4wIFNhZmFyaS81MzcuMzYiCiAgICAgIH0KICAgIH0KICBdCn0K
