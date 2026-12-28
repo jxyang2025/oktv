@@ -127,15 +127,15 @@ function currentHost() {
   return BASE_CACHE.url || FALLBACK_HOSTS[0];
 }
 
-function get(path, referer, retry) {
+function get(path, referer, retry, timeout) {
   var p = String(path || '/');
   if (p.charAt(0) !== '/') p = '/' + p;
   var host = getBase(false);
-  var html = htmlGet(host + p, referer || (host + '/'), 8000);
+  var html = htmlGet(host + p, referer || (host + '/'), timeout || 8000);
   if (html) return html;
   if (!retry) {
     var fresh = getBase(true);
-    if (fresh && fresh !== host) return get(p, referer, true);
+    if (fresh && fresh !== host) return get(p, referer, true, timeout);
   }
   return '';
 }
@@ -169,30 +169,68 @@ function parseCategories(html) {
   return cats.length ? cats : DEFAULT_CATEGORIES;
 }
 
+function pickImg(seg) {
+  var tags = seg.match(/<img\b[^>]*>/gi) || [];
+  for (var i = 0; i < tags.length; i += 1) {
+    var t = tags[i];
+    var m = t.match(/data-original="([^"]+)"/i) || t.match(/data-src="([^"]+)"/i) || t.match(/data-lazy-src="([^"]+)"/i) || t.match(/src="([^"]+)"/i);
+    if (m && m[1] && !/^data:/i.test(m[1])) return m[1];
+  }
+  return '';
+}
+
+function absPic(u) {
+  var s = String(u || '');
+  if (/^\/\//.test(s)) return 'https:' + s;
+  if (s.charAt(0) === '/') return currentHost() + s;
+  return s;
+}
+
+// 通用卡片解析：首页/分类页是 a.card.js-card-item（相对链接），搜索页是独立的搜索结果模板
+// （绝对链接 + 标题/简介/播放按钮），所以这里不再依赖 js-card-item，按 /video/{id}.html 链接定位条目。
 function parseCards(html) {
-  var list = [];
-  var seen = {};
   var text = String(html || '');
-  var re = /<a\b[^>]*href="\/video\/([A-Za-z0-9]+)\.html"[^>]*>/gi;
-  var starts = [];
+  var all = [];
+  var re = /href="([^"]*\/video\/([A-Za-z0-9]+)\.html(?:\?[^"]*)?)"/gi;
   var m;
   while ((m = re.exec(text)) !== null) {
-    if (m[0].indexOf('js-card-item') < 0) continue;
-    if (seen[m[1]]) continue;
-    seen[m[1]] = 1;
-    starts.push({ id: m[1], index: m.index });
+    all.push({ id: m[2], index: m.index });
   }
-  for (var i = 0; i < starts.length; i += 1) {
-    var seg = text.slice(starts[i].index, i + 1 < starts.length ? starts[i + 1].index : starts[i].index + 2500);
-    var titleM = seg.match(/<div[^>]*class="[^"]*card-title[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
-    if (!titleM) titleM = seg.match(/<img[^>]+alt="([^"]+)"/i);
-    var name = clean(titleM ? titleM[1] : '') || starts[i].id;
-    var imgM = seg.match(/<img[^>]+src="([^"]+)"/i);
+  var list = [];
+  var seen = {};
+  for (var i = 0; i < all.length; i += 1) {
+    var id = all[i].id;
+    if (seen[id]) continue;
+    seen[id] = 1;
+    var start = all[i].index;
+    var end = start + 3000;
+    for (var j = i + 1; j < all.length; j += 1) {
+      if (all[j].id !== id) { end = all[j].index; break; }
+    }
+    if (end - start > 3500) end = start + 3500;
+    var seg = text.slice(start, end);
+    var title = '';
+    var tm = seg.match(/<div[^>]*class="[^"]*card-title[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+    if (tm) title = clean(tm[1]);
+    if (!title) {
+      tm = seg.match(/<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/i);
+      if (tm) title = clean(tm[1]);
+    }
+    if (!title) {
+      tm = seg.match(/<a\b[^>]*href="[^"]*\/video\/[A-Za-z0-9]+\.html"[^>]*title="([^"]+)"/i);
+      if (tm) title = clean(tm[1]);
+    }
+    if (!title) {
+      tm = seg.match(/<img[^>]+alt="([^"]+)"/i);
+      if (tm) title = clean(tm[1]);
+    }
+    if (!title) title = id;
     var statusM = seg.match(/<span[^>]*class="[^"]*card-status[^"]*"[^>]*>([\s\S]*?)<\/span>/i);
+    if (!statusM) statusM = seg.match(/<(?:span|div)[^>]*class="[^"]*(?:remarks|pic-text|video-note)[^"]*"[^>]*>([\s\S]*?)<\/(?:span|div)>/i);
     list.push({
-      vod_id: starts[i].id,
-      vod_name: name,
-      vod_pic: imgM ? imgM[1] : '',
+      vod_id: id,
+      vod_name: title,
+      vod_pic: absPic(pickImg(seg)),
       vod_remarks: clean(statusM ? statusM[1] : '')
     });
   }
@@ -320,13 +358,34 @@ function detail(id) {
 
 function search(key, quick, pg) {
   var page = Number(pg) || 1;
-  var path = '/vod/search/wd/' + enc(key) + '.html';
-  var html = get(path);
+  var kw = enc(key);
+  var firstPath = '/vod/search/wd/' + kw + '.html';
+  var path = page > 1 ? ('/vod/search/wd/' + kw + '/page/' + page + '.html') : firstPath;
+  var html = get(path, '', false, 12000);
   var list = parseCards(html);
+  if (!list.length && path !== firstPath) {
+    // 翻页路径不对或该页无结果时回到第一页，避免误报为空
+    html = get(firstPath, '', false, 12000);
+    list = parseCards(html);
+    page = 1;
+  }
+  var pagecount = 0;
+  if (list.length) {
+    pagecount = page;
+    var maxp = page;
+    var pr = /\/vod\/search\/wd\/[^"'\s]*?\/page\/(\d+)\.html/gi;
+    var pm;
+    while ((pm = pr.exec(html)) !== null) {
+      var n = Number(pm[1]);
+      if (n > maxp && n < 1000) maxp = n;
+    }
+    if (maxp > page) pagecount = maxp;
+    else if (html.indexOf('下一页') >= 0) pagecount = page + 1;
+  }
   return JSON.stringify({
     list: list,
     page: page,
-    pagecount: list.length ? page : 0,
+    pagecount: pagecount,
     total: list.length
   });
 }
