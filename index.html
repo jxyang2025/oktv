@@ -677,7 +677,7 @@
     </section>
 
     <section class="search">
-      <input id="kw" type="search" inputmode="search" placeholder="搜索影片、剧集、演员…" aria-label="搜索">
+      <input id="kw" type="text" readonly placeholder="搜索影片、剧集、演员…" aria-label="搜索">
       <button class="btn" id="searchBtn" type="button">搜索</button>
     </section>
 
@@ -1455,21 +1455,23 @@
       }
 
       function bindSearch() {
-        function run() {
-          var kw = ($("kw").value || "").trim();
-          if (!kw) { toast("请输入搜索关键词"); return; }
+        /* 交给原生搜索页：屏幕键盘 + 热词/联想 + 拼音首字母，避免 TV WebView 拉起系统输入法 */
+        var opening = false;
+        function openNative() {
+          if (opening) return;
+          opening = true;
+          setTimeout(function () { opening = false; }, 1200);
           if (nativeReady && window.fm && fm.search) {
             try {
-              Promise.resolve(fm.search(kw, { direct: true })).catch(function () { toast("搜索失败"); });
+              Promise.resolve(fm.search("", { direct: false })).catch(function () { toast("搜索失败"); });
             } catch (e) { toast("搜索失败"); }
           } else {
-            toast("搜索「" + kw + "」需在 App 内打开");
+            toast("搜索需在 App 内打开");
           }
         }
-        $("searchBtn").addEventListener("click", run);
-        $("kw").addEventListener("keydown", function (e) {
-          if (e.key === "Enter" || e.keyCode === 13) { e.preventDefault(); run(); }
-        });
+        $("searchBtn").addEventListener("click", openNative);
+        $("kw").addEventListener("click", openNative);
+        $("kw").addEventListener("focus", function (e) { e.preventDefault(); openNative(); });
       }
 
       function bindPlay() {
