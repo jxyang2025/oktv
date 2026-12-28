@@ -197,7 +197,8 @@ function parseCards(html, loose) {
   var m;
   while ((m = re.exec(text)) !== null) {
     var tagStart = text.lastIndexOf('<a', m.index);
-    var tag = tagStart >= 0 && m.index - tagStart < 400 ? text.slice(tagStart, m.index + m[0].length) : '';
+    var tagEnd = text.indexOf('>', m.index);
+    var tag = tagStart >= 0 && m.index - tagStart < 400 ? text.slice(tagStart, tagEnd > 0 ? tagEnd + 1 : m.index + m[0].length) : '';
     if (!loose) {
       if (tag.indexOf('js-card-item') < 0) continue;
     } else if (/class="[^"]*(?:rank|top-list|top-item)/i.test(tag)) {
