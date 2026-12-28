@@ -188,12 +188,21 @@ function absPic(u) {
 
 // 通用卡片解析：首页/分类页是 a.card.js-card-item（相对链接），搜索页是独立的搜索结果模板
 // （绝对链接 + 标题/简介/播放按钮），所以这里不再依赖 js-card-item，按 /video/{id}.html 链接定位条目。
-function parseCards(html) {
+// strict 模式：首页/分类页只认站点卡片 a.js-card-item（避免把侧栏排行榜 top1/top2 当卡片）；
+// 搜索页是独立模板，传 loose=true 放宽为任意 /video/{id}.html 链接，并跳过 rank/top 类条目。
+function parseCards(html, loose) {
   var text = String(html || '');
   var all = [];
   var re = /href="([^"]*\/video\/([A-Za-z0-9]+)\.html(?:\?[^"]*)?)"/gi;
   var m;
   while ((m = re.exec(text)) !== null) {
+    var tagStart = text.lastIndexOf('<a', m.index);
+    var tag = tagStart >= 0 && m.index - tagStart < 400 ? text.slice(tagStart, m.index + m[0].length) : '';
+    if (!loose) {
+      if (tag.indexOf('js-card-item') < 0) continue;
+    } else if (/class="[^"]*(?:rank|top-list|top-item)/i.test(tag)) {
+      continue;
+    }
     all.push({ id: m[2], index: m.index });
   }
   var list = [];
@@ -213,11 +222,11 @@ function parseCards(html) {
     var tm = seg.match(/<div[^>]*class="[^"]*card-title[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
     if (tm) title = clean(tm[1]);
     if (!title) {
-      tm = seg.match(/<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/i);
+      tm = seg.match(/<a\b[^>]*href="[^"]*\/video\/[A-Za-z0-9]+\.html"[^>]*title="([^"]+)"/i);
       if (tm) title = clean(tm[1]);
     }
     if (!title) {
-      tm = seg.match(/<a\b[^>]*href="[^"]*\/video\/[A-Za-z0-9]+\.html"[^>]*title="([^"]+)"/i);
+      tm = seg.match(/<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/i);
       if (tm) title = clean(tm[1]);
     }
     if (!title) {
@@ -362,11 +371,11 @@ function search(key, quick, pg) {
   var firstPath = '/vod/search/wd/' + kw + '.html';
   var path = page > 1 ? ('/vod/search/wd/' + kw + '/page/' + page + '.html') : firstPath;
   var html = get(path, '', false, 12000);
-  var list = parseCards(html);
+  var list = parseCards(html, true);
   if (!list.length && path !== firstPath) {
     // 翻页路径不对或该页无结果时回到第一页，避免误报为空
     html = get(firstPath, '', false, 12000);
-    list = parseCards(html);
+    list = parseCards(html, true);
     page = 1;
   }
   var pagecount = 0;
