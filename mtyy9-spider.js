@@ -37,10 +37,26 @@ var CATEGORIES = [
 ];
 
 // ---------- 域名发现 ----------
+// Worker 首选域名未必在国内网络可达（如 www.mtyy2.cc 常超时），
+// 因此对 candidates 逐个做轻量探测，选第一个真正能直连的域名，避免每请求卡 8 秒再绕代理。
+function probeHost(u) {
+  var host = String(u || '').replace(/\/+$/, '');
+  if (!/^https?:\/\/[^\/]+/i.test(host)) return '';
+  try {
+    var p = req(host + '/', {
+      method: 'get',
+      headers: { 'User-Agent': UA, 'Accept': 'text/html,*/*' },
+      timeout: 3000
+    });
+    if (p && String(p.code) === '200' && p.content) return host;
+  } catch (e) {}
+  return '';
+}
+
 function getBase(force) {
   var now = Date.now();
   if (!force && BASE_CACHE.url && now - BASE_CACHE.ts < BASE_TTL) return BASE_CACHE.url;
-  // 解析刚失败过且已有 stale 缓存：短暂退避，避免每个请求都卡 8 秒
+  // 解析刚失败过且已有 stale 缓存：短暂退避，避免每个请求都卡住
   if (!force && BASE_CACHE.url && BASE_CACHE.failTs && now - BASE_CACHE.failTs < BASE_RETRY_WAIT) {
     return BASE_CACHE.url;
   }
@@ -49,14 +65,30 @@ function getBase(force) {
       var r = req(RESOLVE_URLS[i], {
         method: 'get',
         headers: { 'User-Agent': UA, 'Accept': 'application/json' },
-        timeout: 6000
+        timeout: 4000
       });
       if (r && String(r.code) === '200' && r.content) {
         var j = JSON.parse(String(r.content));
-        var u = j && j.url ? String(j.url).replace(/\/+$/, '') : '';
-        if (/^https?:\/\/[^\/]+/i.test(u)) {
-          BASE_CACHE = { url: u, ts: now, failTs: 0 };
-          return u;
+        var preferred = j && j.url ? String(j.url).replace(/\/+$/, '') : '';
+        var list = [];
+        if (preferred) list.push(preferred);
+        var cands = (j && j.candidates) || [];
+        for (var c = 0; c < cands.length && list.length < 6; c += 1) {
+          var cu = String(cands[c] || '').replace(/\/+$/, '');
+          if (cu && list.indexOf(cu) < 0) list.push(cu);
+        }
+        for (var k = 0; k < list.length; k += 1) {
+          var ok = probeHost(list[k]);
+          if (ok) {
+            BASE_CACHE = { url: ok, ts: now, failTs: 0 };
+            return ok;
+          }
+        }
+        // Worker 所有候选都不可达：尝试固定兜底域名
+        var fb = probeHost(FALLBACK_HOST);
+        if (fb) {
+          BASE_CACHE = { url: fb, ts: now, failTs: 0 };
+          return fb;
         }
       }
     } catch (e) {}
@@ -121,7 +153,7 @@ function get(path, referer, retry) {
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'zh-CN,zh;q=0.9'
       },
-      timeout: 8000
+      timeout: 4000
     };
     try {
       var r = req(host + p, opt);
@@ -404,8 +436,11 @@ function play(flag, id, flags) {
   var pd = getPlayerData(html);
   var url = pd && pd.url ? abs(String(pd.url)) : '';
   var header = { 'Referer': currentHost() + '/' };
-  if (!url || /-XMYAES/i.test(url) || (pd && Number(pd.encrypt) !== 0)) {
-    return JSON.stringify({ parse: 1, url: abs(path), header: header });
+  if (!url || /-XMYAES/i.test(url) || (pd && pd.encrypt !== undefined && Number(pd.encrypt) !== 0)) {
+    var fallbackUrl = abs(path);
+    var origin = fallbackUrl.match(/^(https?:\/\/[^/]+)/i);
+    // parse=1 交给外部解析器时，Referer 须与页面实际域名一致，否则易被拦截
+    return JSON.stringify({ parse: 1, url: fallbackUrl, header: { 'Referer': (origin ? origin[1] : currentHost()) + '/' } });
   }
   return JSON.stringify({ parse: 0, url: url, header: header });
 }
