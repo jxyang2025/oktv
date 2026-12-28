@@ -11,12 +11,12 @@
 var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 var RESOLVE_URLS = [
-  'http://url.521986.xyz/mtyy',
-  'https://url.521986.xyz/mtyy'
+  'https://url.521986.xyz/mtyy',
+  'http://url.521986.xyz/mtyy'
 ];
 var PROXY_BASES = [
-  'http://url.521986.xyz/mtyy',
-  'https://url.521986.xyz/mtyy'
+  'https://url.521986.xyz/mtyy',
+  'http://url.521986.xyz/mtyy'
 ];
 var USE_WORKER_PROXY = true;
 var FALLBACK_HOST = 'https://www.mtyy9.cc';
@@ -24,6 +24,8 @@ var BASE_TTL = 10 * 60 * 1000;      // 域名缓存 10 分钟
 var BASE_RETRY_WAIT = 60 * 1000;    // 解析失败后 1 分钟再试 Worker，期间沿用 stale 缓存
 
 var BASE_CACHE = { url: '', ts: 0, failTs: 0 };
+var SKIP_HOSTS = {};                // 直连失败的域名，30 分钟内不再直连，直接走 Worker 代理
+var SKIP_TTL = 30 * 60 * 1000;
 var LAST_HOST = '';
 
 var CATEGORIES = [
@@ -47,7 +49,7 @@ function getBase(force) {
       var r = req(RESOLVE_URLS[i], {
         method: 'get',
         headers: { 'User-Agent': UA, 'Accept': 'application/json' },
-        timeout: 8000
+        timeout: 6000
       });
       if (r && String(r.code) === '200' && r.content) {
         var j = JSON.parse(String(r.content));
@@ -69,58 +71,79 @@ function currentHost() {
 }
 
 // ---------- 网络请求（path 一律用相对路径，由 get() 负责拼当前域名 + 失败自愈）----------
-function get(path, referer, retry, viaProxy) {
+function isSkipped(host) {
+  var ts = SKIP_HOSTS[host];
+  if (!ts) return false;
+  if (Date.now() - ts > SKIP_TTL) {
+    delete SKIP_HOSTS[host];
+    return false;
+  }
+  return true;
+}
+
+function proxyGet(p) {
+  if (!USE_WORKER_PROXY) return '';
+  // 当前已部署 Worker 把 /mtyy/ 当域名查询，首页代理统一走 /mtyy/index.html
+  var path = p === '/' ? '/index.html' : p;
+  for (var i = 0; i < PROXY_BASES.length; i++) {
+    try {
+      var proxyOpt = {
+        method: 'get',
+        headers: {
+          'User-Agent': UA,
+          'Referer': currentHost() + '/',
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'zh-CN,zh;q=0.9'
+        },
+        timeout: 15000
+      };
+      var pr = req(PROXY_BASES[i] + path, proxyOpt);
+      if (pr && String(pr.code) === '200' && pr.content) {
+        return String(pr.content);
+      }
+    } catch (e) {}
+  }
+  return '';
+}
+
+function get(path, referer, retry) {
   var p = String(path || '/');
   if (p.charAt(0) !== '/') p = '/' + p;
   var host = getBase(false);
-  var target = host + p;
-  var ref = referer || (host + '/');
-  var opt = {
-    method: 'get',
-    headers: {
-      'User-Agent': UA,
-      'Referer': ref,
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      'Accept-Language': 'zh-CN,zh;q=0.9'
-    },
-    timeout: 15000
-  };
-  try {
-    var r = req(target, opt);
-    if (r && String(r.code) === '200' && r.content) {
-      LAST_HOST = host;
-      return String(r.content);
-    }
-  } catch (e) {}
+  var skipped = isSkipped(host);
 
-  // 第一次失败：强制向 Worker 刷新域名后重试一次（域名未变也重试，排除偶发抖动）
-  if (!retry && !viaProxy) {
-    getBase(true);
-    return get(p, referer, true, false);
+  if (!skipped) {
+    var opt = {
+      method: 'get',
+      headers: {
+        'User-Agent': UA,
+        'Referer': referer || (host + '/'),
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'zh-CN,zh;q=0.9'
+      },
+      timeout: 8000
+    };
+    try {
+      var r = req(host + p, opt);
+      if (r && String(r.code) === '200' && r.content) {
+        LAST_HOST = host;
+        return String(r.content);
+      }
+    } catch (e) {}
   }
 
-  // 最后一次兜底：走 Worker 代理转发（Worker 会自行刷新目标域名）
-  if (USE_WORKER_PROXY && !viaProxy) {
-    for (var i = 0; i < PROXY_BASES.length; i++) {
-      try {
-        var proxyOpt = {
-          method: 'get',
-          headers: {
-            'User-Agent': UA,
-            'Referer': currentHost() + '/',
-            'Accept': opt.headers['Accept'],
-            'Accept-Language': opt.headers['Accept-Language']
-          },
-          timeout: 15000
-        };
-        var pr = req(PROXY_BASES[i] + p, proxyOpt);
-        if (pr && String(pr.code) === '200' && pr.content) {
-          return String(pr.content);
-        }
-      } catch (e2) {}
+  // 仅在实际直连失败时刷新域名；已被跳过的域名直接走代理，避免每请求都查 Worker
+  if (!skipped) {
+    SKIP_HOSTS[host] = Date.now();
+    if (!retry) {
+      var fresh = getBase(true);
+      if (!isSkipped(fresh)) return get(p, referer, true);
     }
   }
-  return '';
+
+  var out = proxyGet(p);
+  if (!out) SKIP_HOSTS = {}; // 代理也失败则清空黑名单，下轮重新尝试直连
+  return out;
 }
 
 function clean(s) {
@@ -135,8 +158,11 @@ function abs(url) {
   if (!url) return '';
   if (/^https?:\/\//i.test(url)) return url;
   if (/^\/\//.test(url)) return 'https:' + url;
+  var p = url.charAt(0) === '/' ? url : '/' + url;
   var host = currentHost();
-  return host + (url.charAt(0) === '/' ? '' : '/') + url;
+  // 当前域名直连不通时，相对图片/播放地址也走 Worker 代理，避免电视端加载失败
+  if (isSkipped(host)) return PROXY_BASES[0] + p;
+  return host + p;
 }
 
 function enc(s) {
