@@ -1,1 +1,18 @@
-ewogICJzcGlkZXIiOiAiIiwKICAic2l0ZXMiOiBbCiAgICB7CiAgICAgICJrZXkiOiAicHBuaXgiLAogICAgICAibmFtZSI6ICJQUG5peCIsCiAgICAgICJ0eXBlIjogMywKICAgICAgImFwaSI6ICJodHRwczovL2p4eWFuZzIwMjUuZ2l0aHViLmlvL29rdHYvcHBuaXgtc3BpZGVyLmpzIiwKICAgICAgInNlYXJjaGFibGUiOiAxLAogICAgICAiY2hhbmdlYWJsZSI6IDEsCiAgICAgICJxdWlja1NlYXJjaCI6IDEsCiAgICAgICJ0aW1lb3V0IjogMzAsCiAgICAgICJoZWFkZXIiOiB7CiAgICAgICAgIlVzZXItQWdlbnQiOiAiTW96aWxsYS81LjAgKFdpbmRvd3MgTlQgMTAuMDsgV2luNjQ7IHg2NCkgQXBwbGVXZWJLaXQvNTM3LjM2IChLSFRNTCwgbGlrZSBHZWNrbykgQ2hyb21lLzEyMC4wLjAuMCBTYWZhcmkvNTM3LjM2IgogICAgICB9CiAgICB9CiAgXQp9Cg==
+{
+  "spider": "",
+  "sites": [
+    {
+      "key": "ppnix",
+      "name": "PPnix",
+      "type": 3,
+      "api": "https://jxyang2025.github.io/oktv/ppnix-spider.js",
+      "searchable": 1,
+      "changeable": 1,
+      "quickSearch": 1,
+      "timeout": 30,
+      "header": {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+      }
+    }
+  ]
+}
