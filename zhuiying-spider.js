@@ -234,8 +234,10 @@ function parseCards(html, loose) {
     if (!title) title = id;
     // 搜索页侧栏排行榜条目（名字是 top1/top2…）不算搜索结果：跳过且不占用 seen，让同 ID 的真实卡片冒出来
     if (loose) {
+      var head = seg.slice(0, 800);
       if (/^top\s*\d{1,4}$/i.test(title)) continue;
-      if (/class="[^"]*(?:rank-num|rank-num-box|ranking|side-rank|hot-rank)/i.test(seg.slice(0, 600))) continue;
+      if (/alt="Top\s*\d+"/i.test(head)) continue;
+      if (/class="[^"]*(?:rank-num|rank-num-box|ranking|side-rank|hot-rank|top-item|rank-item|top-list)/i.test(head)) continue;
     }
     seen[id] = 1;
     var statusM = seg.match(/<span[^>]*class="[^"]*card-status[^"]*"[^>]*>([\s\S]*?)<\/span>/i);
@@ -369,17 +371,25 @@ function detail(id) {
   });
 }
 
+// 搜索页顶部有站点全站 Top1~Top10 榜单（与关键词无关），真正的结果在搜索类型 tab 之后
+function searchScope(html) {
+  var text = String(html || '');
+  var idx = text.search(/\/vod\/search\/tid\/\d+\/wd\//);
+  if (idx > 0) return text.slice(idx);
+  return text;
+}
+
 function search(key, quick, pg) {
   var page = Number(pg) || 1;
   var kw = enc(key);
   var firstPath = '/vod/search/wd/' + kw + '.html';
   var path = page > 1 ? ('/vod/search/wd/' + kw + '/page/' + page + '.html') : firstPath;
   var html = get(path, '', false, 12000);
-  var list = parseCards(html, true);
+  var list = parseCards(searchScope(html), true);
   if (!list.length && path !== firstPath) {
     // 翻页路径不对或该页无结果时回到第一页，避免误报为空
     html = get(firstPath, '', false, 12000);
-    list = parseCards(html, true);
+    list = parseCards(searchScope(html), true);
     page = 1;
   }
   var pagecount = 0;
