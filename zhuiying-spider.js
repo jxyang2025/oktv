@@ -204,14 +204,14 @@ function parseCards(html, loose) {
     } else if (/class="[^"]*(?:rank|top-list|top-item)/i.test(tag)) {
       continue;
     }
-    all.push({ id: m[2], index: m.index });
+    var tAttr = tag.match(/\btitle="([^"]+)"/i);
+    all.push({ id: m[2], index: m.index, title: tAttr ? tAttr[1] : '' });
   }
   var list = [];
   var seen = {};
   for (var i = 0; i < all.length; i += 1) {
     var id = all[i].id;
     if (seen[id]) continue;
-    seen[id] = 1;
     var start = all[i].index;
     var end = start + 3000;
     for (var j = i + 1; j < all.length; j += 1) {
@@ -222,10 +222,7 @@ function parseCards(html, loose) {
     var title = '';
     var tm = seg.match(/<div[^>]*class="[^"]*card-title[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
     if (tm) title = clean(tm[1]);
-    if (!title) {
-      tm = seg.match(/<a\b[^>]*href="[^"]*\/video\/[A-Za-z0-9]+\.html"[^>]*title="([^"]+)"/i);
-      if (tm) title = clean(tm[1]);
-    }
+    if (!title && all[i].title) title = clean(all[i].title);
     if (!title) {
       tm = seg.match(/<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/i);
       if (tm) title = clean(tm[1]);
@@ -235,6 +232,12 @@ function parseCards(html, loose) {
       if (tm) title = clean(tm[1]);
     }
     if (!title) title = id;
+    // 搜索页侧栏排行榜条目（名字是 top1/top2…）不算搜索结果：跳过且不占用 seen，让同 ID 的真实卡片冒出来
+    if (loose) {
+      if (/^top\s*\d{1,4}$/i.test(title)) continue;
+      if (/class="[^"]*(?:rank-num|rank-num-box|ranking|side-rank|hot-rank)/i.test(seg.slice(0, 600))) continue;
+    }
+    seen[id] = 1;
     var statusM = seg.match(/<span[^>]*class="[^"]*card-status[^"]*"[^>]*>([\s\S]*?)<\/span>/i);
     if (!statusM) statusM = seg.match(/<(?:span|div)[^>]*class="[^"]*(?:remarks|pic-text|video-note)[^"]*"[^>]*>([\s\S]*?)<\/(?:span|div)>/i);
     list.push({
