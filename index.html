@@ -1537,9 +1537,9 @@
           var remark = item.vodRemarks || "";
           var url = item.episodeUrl || "";
           var key = String(item.key || "");
-          var sep = key.indexOf("@@@");
-          var siteKey = sep > 0 ? key.slice(0, sep) : "";
-          var vodId = sep > 0 ? key.slice(sep + 3) : "";
+          var parts = key.split("@@@");
+          var siteKey = parts.length > 1 ? parts[0] : "";
+          var vodId = parts.length > 1 ? parts[1] : "";
           var pos = Number(item.position);
           var dur = Number(item.duration);
           var percent = (isFinite(pos) && isFinite(dur) && pos > 0 && dur > 0)
