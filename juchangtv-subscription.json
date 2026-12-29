@@ -3,7 +3,7 @@
   "sites": [
     {
       "key": "juchangtv",
-      "name": "剧场tv",
+      "name": "剧场",
       "type": 3,
       "api": "https://jxyang2025.github.io/oktv/juchangtv-spider.js",
       "searchable": 1,

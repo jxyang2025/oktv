@@ -3,7 +3,7 @@
   "sites": [
     {
       "key": "ppnix",
-      "name": "PPnix",
+      "name": "PP",
       "type": 3,
       "api": "https://jxyang2025.github.io/oktv/ppnix-spider.js",
       "searchable": 1,
