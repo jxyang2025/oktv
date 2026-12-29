@@ -7,6 +7,8 @@
 //     失败再回退直连；代理失败冷却 5 分钟，避免每次请求都卡超时
 //   - 该接口只输出 XML（rss 5.1）：ac=list 给列表（无封面），ac=videolist&ids= 给详情（封面 + dl/dd 线路）
 //     代码同时兼容 JSON 输出，按响应首字符自动识别
+//   - 封面：ac=list 不带 pic，列表/搜索拿到 id 后批量用 ac=videolist&ids= 补封面（20 条一批，
+//     结果按 id 缓存；补封面失败只降级为无封面，不影响列表）
 //   - 分类：XML 的 <class><ty id> 没有父级字段，按名称归并成 电影 / 剧集 / 综艺 / 动漫 / 短剧 五组 + 类型筛选
 //   - 线路：1080zyk 为 m3u8 直链（排前），zykyun 为分享页，播放时从分享页提取 m3u8
 //   - 过滤：屏蔽 福利 / 倫理片 / 擦边剧 等成人分类，列表/搜索/详情统一过滤
@@ -31,6 +33,10 @@ var HOME_TTL = 5 * 60 * 1000;
 var CLASS_TTL = 12 * 60 * 60 * 1000;
 var MEM_CACHE = {};
 var CLS_CACHE = null;
+var PIC_MEM = {};                 // id -> 封面地址（跨请求复用，落本地缓存）
+var PIC_LOADED = false;
+var PIC_BATCH = 20;               // 每次批量补封面的 id 数
+var PIC_TIMEOUT = 12000;          // 补封面单独超时（不参与代理健康判定）
 
 var CLASS_BLOCK = ['伦理', '倫理', '福利', '里番', '擦边', '情色', '三级', '写真', '女优', '成人', '禁片', '午夜'];
 var TITLE_BLOCK = /里番|无码|有码|av女优|成人片|情色片|伦理片|福利视频/;
@@ -252,6 +258,81 @@ function fetchDataRetry(query) {
   return fetchData(query);
 }
 
+// 补封面专用：失败不计入 BASE_FAIL（列表已成功说明通道正常，别因补封面慢把通道冷却掉）
+function fetchDataSoft(query, timeout) {
+  var now = Date.now();
+  for (var i = 0; i < API_BASES.length; i += 1) {
+    var b = API_BASES[i];
+    var ttl = b.proxy ? PROXY_FAIL_TTL : DIRECT_FAIL_TTL;
+    var fts = BASE_FAIL[b.url];
+    if (fts && now - fts < ttl) continue;
+    var txt = httpGet(b.url + '?' + query, PAGE_REFERER, timeout || (b.proxy ? PROXY_TIMEOUT : DIRECT_TIMEOUT));
+    if (!txt) continue;
+    var d = parseAny(txt);
+    if (d && d.items && d.items.length) return d;
+  }
+  return null;
+}
+
+// ---------- 封面补齐 ----------
+function loadPicCache() {
+  if (PIC_LOADED) return;
+  PIC_LOADED = true;
+  var raw = loadLocal('pics');
+  if (!raw) return;
+  try {
+    var o = JSON.parse(raw);
+    if (o && typeof o === 'object') {
+      for (var k in o) {
+        if (o[k]) PIC_MEM[k] = String(o[k]);
+      }
+    }
+  } catch (e) {}
+}
+
+function savePicCache() {
+  try {
+    var keys = [];
+    for (var k in PIC_MEM) keys.push(k);
+    if (keys.length > 600) {
+      for (var i = 0; i < keys.length - 600; i += 1) delete PIC_MEM[keys[i]];
+    }
+    saveLocal('pics', JSON.stringify(PIC_MEM));
+  } catch (e) {}
+}
+
+function fillPics(items) {
+  if (!items || !items.length) return items;
+  loadPicCache();
+  var need = [], seen = {};
+  var i, v;
+  for (i = 0; i < items.length; i += 1) {
+    v = items[i];
+    if (!v || !v.id) continue;
+    if (!v.pic && PIC_MEM[v.id]) v.pic = PIC_MEM[v.id];
+    if (!v.pic && !seen[v.id]) { seen[v.id] = 1; need.push(v.id); }
+  }
+  if (!need.length) return items;
+  var changed = false;
+  var fails = 0;
+  for (i = 0; i < need.length; i += PIC_BATCH) {
+    if (fails >= 2) break; // 连续两批失败就放弃，别让列表卡在补封面上
+    var chunk = need.slice(i, i + PIC_BATCH);
+    var d = fetchDataSoft('ac=videolist&ids=' + chunk.join(','), PIC_TIMEOUT);
+    if (!d || !d.items) { fails += 1; continue; }
+    for (var j = 0; j < d.items.length; j += 1) {
+      var it = d.items[j];
+      if (it && it.id && it.pic) { PIC_MEM[it.id] = it.pic; changed = true; }
+    }
+  }
+  if (changed) savePicCache();
+  for (i = 0; i < items.length; i += 1) {
+    v = items[i];
+    if (v && v.id && !v.pic && PIC_MEM[v.id]) v.pic = PIC_MEM[v.id];
+  }
+  return items;
+}
+
 // ---------- 分类归并 ----------
 function isBlockName(name) {
   var s = String(name || '');
@@ -316,6 +397,18 @@ function ensureClasses(force) {
   }
   var d = fetchDataRetry('ac=list&pg=1');
   var list = buildClasses((d && d.classes) || []);
+  // 这次请求本身已带回首页列表，存进缓存给 homeData 复用，省一次 ~2s 的请求
+  if (d && d.items && d.items.length && !MEM_CACHE['ac=list&pg=1']) {
+    MEM_CACHE['ac=list&pg=1'] = {
+      ts: now,
+      data: {
+        items: filterItems(d.items),
+        page: d.page || 1,
+        pagecount: d.pagecount || 1,
+        total: d.total || 0
+      }
+    };
+  }
   if (list.length) {
     CLS_CACHE = { ts: now, list: list };
     saveLocal('cls', JSON.stringify(CLS_CACHE));
@@ -368,11 +461,14 @@ function toCards(items) {
 function api(query, ttl) {
   var now = Date.now();
   var hit = MEM_CACHE[query];
-  if (hit && now - hit.ts < (ttl || MEM_TTL)) return hit.data;
+  if (hit && now - hit.ts < (ttl || MEM_TTL)) {
+    fillPics(hit.data.items);
+    return hit.data;
+  }
   var d = fetchDataRetry(query);
   if (!d) return hit ? hit.data : { items: [], page: 1, pagecount: 1, total: 0 };
   var data = {
-    items: filterItems(d.items || []),
+    items: fillPics(filterItems(d.items || [])),
     page: d.page || 1,
     pagecount: d.pagecount || 1,
     total: d.total || 0
@@ -550,6 +646,7 @@ function detail(id) {
   if (!v && items.length) v = items[0];
   if (!v) return JSON.stringify({ list: [] });
   if (isBlockName(v.type) || TITLE_BLOCK.test(v.name)) return JSON.stringify({ list: [] });
+  if (!v.pic) fillPics([v]);
 
   var lines = splitLines(v);
   var froms = [], urls = [];
