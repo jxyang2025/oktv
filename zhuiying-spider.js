@@ -2,7 +2,9 @@
 // 用法：订阅配置 sites[] 增加一条
 //   {"key":"zhuiying","name":"追影","type":3,"api":"https://<你的托管地址>/zhuiying-spider.js","searchable":1,"changeable":1}
 // 语法基线：ES2015，适配 QuickJS（不用 ?. / ?? / async / Promise）
-// 地址发现：http://url.521986.xyz/zhuiying（地址发布接口，返回 candidates 候选域名）-> 逐个测活后直连，缓存 10 分钟
+// 地址发现：优先复用 local 持久化的上次可用域名（冷启动直接请求，不等待 Worker）；
+//           无缓存/缓存失效时先探测固定候选，再走 http://url.521986.xyz/zhuiying 候选列表测活，缓存 30 分钟
+// 性能要点：测活拿到的首页 HTML 直接复用给 home()/homeVod()；首页 HTML 30 秒内短缓存；解析耗时 <5ms
 // 数据链路：/ -> /vodtype/{tid}.html 列表 -> /video/{id}.html 详情（source-tabs + ep-list-N 剧集）
 //           -> /play/{id}-{sid}-{nid}.html 播放页（能取到直链则 parse:0，否则 parse:1 交 App 解析/嗅探）
 // 已知限制：站方对播放页有反爬（首访 403 + JS 跳转），非浏览器环境常拿不到播放页 HTML，此时返回 parse:1；
@@ -23,10 +25,14 @@ var FALLBACK_HOSTS = [
   'https://www.zhuiying2.cc',
   'https://www.zhuiying3.cc'
 ];
-var BASE_TTL = 10 * 60 * 1000;      // 域名缓存 10 分钟
+var BASE_TTL = 30 * 60 * 1000;      // 域名缓存 30 分钟（命中缓存直接请求，失败会自动刷新）
 var BASE_RETRY_WAIT = 60 * 1000;    // 解析失败后 1 分钟内沿用缓存
 var PROBE_TIMEOUT = 2500;           // 候选测活超时，避免单个坏域名拖慢首屏
-var BASE_CACHE = { url: '', ts: 0, failTs: 0 };
+var RESOLVE_TIMEOUT = 2200;         // 地址发布接口超时：Worker 正常 1~1.7s，超时直接走本地兜底
+var PAGE_TTL = 30 * 1000;           // 首页 HTML 短缓存：测活与 home/homeVod 共用，避免重复下载
+var BASE_CACHE = { url: '', ts: 0, failTs: 0, cands: [] };
+var PAGE_CACHE = { key: '', html: '', ts: 0 };
+var LOCAL_LOADED = false;
 
 var DEFAULT_CATEGORIES = [
   { type_id: 'dianying', type_name: '电影' },
@@ -61,9 +67,12 @@ function probeHost(u) {
   if (!/^https?:\/\/[^\/]+/i.test(host)) return '';
   var html = htmlGet(host + '/', PUBLISH_REFERER, PROBE_TIMEOUT);
   if (!html) return '';
-  // 追影首页 canonical/title 均含 zhuiying，用于排除被劫持的错误页
-  if (html.indexOf('zhuiying') >= 0 || html.length > 5000) return host;
-  return '';
+  // 校验真实追影首页（发布页只有 zhuiying 字样，没有 vodtype/video 路径）：挡掉假 200、劫持页和发布页
+  var ok = html.indexOf('/vodtype/') >= 0 && html.indexOf('/video/') >= 0;
+  if (!ok) return '';
+  // 测活拿到的就是首页 HTML，直接给 home()/homeVod() 复用，省掉一次整页下载
+  PAGE_CACHE = { key: host + '/', html: html, ts: Date.now() };
+  return host;
 }
 
 function buildCandidates(j) {
@@ -80,34 +89,105 @@ function buildCandidates(j) {
   return list;
 }
 
-function getBase(force) {
+// 域名结果持久化到 App 的 local（SharedPreferences）：冷启动无需再等 Worker 解析
+function loadLocal() {
+  if (LOCAL_LOADED) return;
+  LOCAL_LOADED = true;
+  try {
+    if (typeof local !== 'undefined' && local && local.get) {
+      var raw = local.get('zhuiying', 'base');
+      if (raw) {
+        var o = JSON.parse(String(raw));
+        if (o && o.url && /^https?:\/\/[^\/]+/i.test(String(o.url))) {
+          BASE_CACHE.url = String(o.url).replace(/\/+$/, '');
+          BASE_CACHE.ts = Number(o.ts) || 0;
+          if (o.cands && o.cands.length) BASE_CACHE.cands = o.cands;
+        }
+      }
+    }
+  } catch (e) {}
+}
+
+function saveBase(host, now) {
+  BASE_CACHE.url = host;
+  BASE_CACHE.ts = now || Date.now();
+  BASE_CACHE.failTs = 0;
+  try {
+    if (typeof local !== 'undefined' && local && local.set) {
+      local.set('zhuiying', 'base', JSON.stringify({
+        url: BASE_CACHE.url,
+        ts: BASE_CACHE.ts,
+        cands: BASE_CACHE.cands || []
+      }));
+    }
+  } catch (e) {}
+}
+
+function getBase(force, skipHost) {
+  loadLocal();
   var now = Date.now();
   if (!force && BASE_CACHE.url && now - BASE_CACHE.ts < BASE_TTL) return BASE_CACHE.url;
   if (!force && BASE_CACHE.url && BASE_CACHE.failTs && now - BASE_CACHE.failTs < BASE_RETRY_WAIT) return BASE_CACHE.url;
   var tried = {};
+  if (skipHost) tried[String(skipHost).replace(/\/+$/, '')] = 1;
+
+  // 0) 首次启动且无本地缓存：先快速试主候选，通了就不用等 Worker 解析
+  if (!force && !BASE_CACHE.url && !tried[FALLBACK_HOSTS[0]]) {
+    tried[FALLBACK_HOSTS[0]] = 1;
+    if (probeHost(FALLBACK_HOSTS[0])) {
+      saveBase(FALLBACK_HOSTS[0], now);
+      return FALLBACK_HOSTS[0];
+    }
+  }
+
+  // 1) 非强制刷新（缓存过期/首次冷启动有旧缓存）：先探测上次可用域名和候选，通常 0.2~0.5s 直接出结果，不等 Worker
+  if (!force) {
+    var pre = [];
+    if (BASE_CACHE.url) pre.push(BASE_CACHE.url);
+    for (var c = 0; c < BASE_CACHE.cands.length; c += 1) pre.push(BASE_CACHE.cands[c]);
+    for (var a = 0; a < pre.length; a += 1) {
+      var h0 = String(pre[a] || '').replace(/\/+$/, '');
+      if (!h0 || tried[h0]) continue;
+      tried[h0] = 1;
+      if (probeHost(h0)) {
+        saveBase(h0, now);
+        return h0;
+      }
+    }
+  }
+
+  // 2) 缓存候选都不可用：向地址发布接口要新候选（仅 force 或本地全部失败时才走这里）
   for (var i = 0; i < RESOLVE_URLS.length; i += 1) {
     try {
       var r = req(RESOLVE_URLS[i], {
         method: 'get',
         headers: { 'User-Agent': UA, 'Accept': 'application/json' },
-        timeout: 4000
+        timeout: RESOLVE_TIMEOUT
       });
       if (r && String(r.code) === '200' && r.content) {
         var j = JSON.parse(String(r.content));
         var list = buildCandidates(j);
+        // 记住候选域名，下次冷启动/换线时可直接本地探测
+        var merged = [];
+        for (var q = 0; q < list.length; q += 1) if (merged.indexOf(list[q]) < 0) merged.push(list[q]);
+        for (var q2 = 0; q2 < BASE_CACHE.cands.length; q2 += 1) {
+          var old = String(BASE_CACHE.cands[q2] || '').replace(/\/+$/, '');
+          if (old && merged.indexOf(old) < 0 && merged.length < 8) merged.push(old);
+        }
+        if (merged.length) BASE_CACHE.cands = merged;
         for (var k = 0; k < list.length; k += 1) {
           if (tried[list[k]]) continue;
           tried[list[k]] = 1;
-          var ok = probeHost(list[k]);
-          if (ok) {
-            BASE_CACHE = { url: ok, ts: now, failTs: 0 };
-            return ok;
+          if (probeHost(list[k])) {
+            saveBase(list[k], now);
+            return list[k];
           }
         }
       }
     } catch (e) {}
   }
-  // 发布接口失败或候选全部测活失败：用发布页固定候选兜底
+
+  // 3) 发布接口失败或候选全部测活失败：用固定候选兜底
   var start = Math.floor(Math.random() * FALLBACK_HOSTS.length);
   for (var f = 0; f < FALLBACK_HOSTS.length; f += 1) {
     var cand = FALLBACK_HOSTS[(start + f) % FALLBACK_HOSTS.length];
@@ -115,7 +195,7 @@ function getBase(force) {
     tried[cand] = 1;
     var h = probeHost(cand);
     if (h) {
-      BASE_CACHE = { url: h, ts: now, failTs: 0 };
+      saveBase(h, now);
       return h;
     }
   }
@@ -131,10 +211,17 @@ function get(path, referer, retry, timeout) {
   var p = String(path || '/');
   if (p.charAt(0) !== '/') p = '/' + p;
   var host = getBase(false);
+  // 首页短缓存：测活复用的首页 / home 与 homeVod 连续调用只下载一次（换线重试时也直接复用新域名的测活结果）
+  if (p === '/' && PAGE_CACHE.html && PAGE_CACHE.key === host + '/' && Date.now() - PAGE_CACHE.ts < PAGE_TTL) {
+    return PAGE_CACHE.html;
+  }
   var html = htmlGet(host + p, referer || (host + '/'), timeout || 8000);
-  if (html) return html;
+  if (html) {
+    if (p === '/') PAGE_CACHE = { key: host + '/', html: html, ts: Date.now() };
+    return html;
+  }
   if (!retry) {
-    var fresh = getBase(true);
+    var fresh = getBase(true, host);
     if (fresh && fresh !== host) return get(p, referer, true, timeout);
   }
   return '';
