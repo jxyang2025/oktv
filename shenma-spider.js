@@ -3,15 +3,25 @@
 //   {"key":"shenma","name":"神马","type":3,"api":"https://<托管地址>/shenma-spider.js","searchable":1,"changeable":1}
 // 语法基线：ES2015，适配 QuickJS（不用 ?. / ?? / async / Promise）
 // 数据源：苹果CMS采集接口 https://api.1080zyku.com/api.php/provide/vod/
+//   - 该域名在国内被 DNS 污染，App 直连不通：优先走自有 Worker 代理（https://url.521986.xyz/zyku/），
+//     失败再回退直连；代理失败冷却 5 分钟，避免每次请求都卡超时
 //   - 分类：运行时从接口 ac=list 的 class 数组动态生成（12 小时缓存），不写死分类 ID
 //   - 线路：zykyun + 1080zyk，m3u8 直链线路自动排前，其余线路尝试从播放页提取 m3u8
 //   - 过滤：屏蔽 福利 / 倫理片 / 擦边剧 等成人分类，列表/搜索/详情统一过滤
 
 var SITE = 'shenma';
-var API = 'https://api.1080zyku.com/api.php/provide/vod/';
+var API_PROXY = 'https://url.521986.xyz/zyku/api.php/provide/vod/';
+var API_DIRECT = 'https://api.1080zyku.com/api.php/provide/vod/';
+var API_BASES = [
+  { url: API_PROXY, proxy: true },
+  { url: API_DIRECT, proxy: false }
+];
 var PAGE_REFERER = 'https://www.1080zyku.com/';
 var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 var REQ_TIMEOUT = 12000;
+var PROXY_TIMEOUT = 10000;
+var BASE_FAIL_TTL = 5 * 60 * 1000;
+var BASE_FAIL = {};
 var MEM_TTL = 60 * 1000;
 var HOME_TTL = 5 * 60 * 1000;
 var CLASS_TTL = 12 * 60 * 60 * 1000;
@@ -50,7 +60,7 @@ function saveLocal(key, val) {
   } catch (e) {}
 }
 
-function httpGet(url, referer) {
+function httpGet(url, referer, timeout) {
   try {
     var r = req(url, {
       method: 'get',
@@ -60,17 +70,36 @@ function httpGet(url, referer) {
         'Accept': 'application/json,text/plain,*/*;q=0.8',
         'Accept-Language': 'zh-CN,zh;q=0.9'
       },
-      timeout: REQ_TIMEOUT
+      timeout: timeout || REQ_TIMEOUT
     });
     if (r && String(r.code) === '200' && r.content) return String(r.content);
   } catch (e) {}
   return '';
 }
 
+function isApiData(d) {
+  if (!d || typeof d !== 'object') return false;
+  if (d.list && typeof d.list === 'object') return true;
+  if (d['class'] && typeof d['class'] === 'object') return true;
+  return String(d.code) === '1';
+}
+
 function getJson(query) {
-  var txt = httpGet(API + '?' + query);
-  if (!txt) return null;
-  try { return JSON.parse(txt); } catch (e) { return null; }
+  var now = Date.now();
+  var i;
+  for (i = 0; i < API_BASES.length; i += 1) {
+    var b = API_BASES[i];
+    var fts = BASE_FAIL[b.url];
+    if (fts && now - fts < BASE_FAIL_TTL) continue;
+    var txt = httpGet(b.url + '?' + query, PAGE_REFERER, b.proxy ? PROXY_TIMEOUT : REQ_TIMEOUT);
+    if (!txt) { BASE_FAIL[b.url] = now; continue; }
+    var d = null;
+    try { d = JSON.parse(txt); } catch (e) {}
+    if (!isApiData(d)) { BASE_FAIL[b.url] = now; continue; }
+    delete BASE_FAIL[b.url];
+    return d;
+  }
+  return null;
 }
 
 function getJsonRetry(query) {

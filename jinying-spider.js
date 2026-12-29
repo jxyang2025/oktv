@@ -14,7 +14,9 @@ var API_M3U8 = 'https://jyzyapi.com/provide/vod/from/jinyingm3u8/at/xml/';
 var API_XML = 'https://jyzyapi.com/provide/vod/at/xml/';
 var API_JSON = 'https://jyzyapi.com/provide/vod/';
 var PAGE_REFERER = 'https://jinyingzy.com/';
-var REQ_TIMEOUT = 10000;
+var REQ_TIMEOUT = 12000;
+var SEARCH_TIMEOUT = 12000;
+var SEARCH_FALLBACK_TIMEOUT = 8000;
 var MEM_TTL = 60 * 1000;
 var HOME_TTL = 5 * 60 * 1000;       // 首页卡片缓存 5 分钟（接口偶发慢/超时，缓存可兜底）
 var MEM_CACHE = {};
@@ -86,7 +88,7 @@ function decode(s) {
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 }
 
-function httpGet(url) {
+function httpGet(url, timeout) {
   try {
     var r = req(url, {
       method: 'get',
@@ -96,7 +98,7 @@ function httpGet(url) {
         'Accept': 'application/json,text/xml,application/xml,*/*;q=0.8',
         'Accept-Language': 'zh-CN,zh;q=0.9'
       },
-      timeout: REQ_TIMEOUT
+      timeout: timeout || REQ_TIMEOUT
     });
     if (r && String(r.code) === '200' && r.content) return String(r.content);
   } catch (e) {}
@@ -208,20 +210,20 @@ function emptyData() {
   return { ok: false, items: [], page: 1, pagecount: 1, total: 0 };
 }
 
-function fetchM3u8(query) {
-  var txt = httpGet(API_M3U8 + '?ac=detail&' + query);
+function fetchM3u8(query, timeout) {
+  var txt = httpGet(API_M3U8 + '?ac=detail&' + query, timeout || REQ_TIMEOUT);
   if (!txt) return emptyData();
   return parseXml(txt);
 }
 
-function fetchXml(query) {
-  var txt = httpGet(API_XML + '?ac=detail&' + query);
+function fetchXml(query, timeout) {
+  var txt = httpGet(API_XML + '?ac=detail&' + query, timeout || REQ_TIMEOUT);
   if (!txt) return emptyData();
   return parseXml(txt);
 }
 
-function fetchJson(query) {
-  var txt = httpGet(API_JSON + '?ac=detail&' + query);
+function fetchJson(query, timeout) {
+  var txt = httpGet(API_JSON + '?ac=detail&' + query, timeout || REQ_TIMEOUT);
   if (!txt) return emptyData();
   return parseJson(txt);
 }
@@ -417,11 +419,72 @@ function detail(id) {
   return JSON.stringify({ list: [vod] });
 }
 
+// 关键词变体：去空格 → 原词 → 分词（苹果CMS 的 wd 整串匹配，带空格常搜不到；部分接口还会把空格当 OR）
+function keywordVariants(kw) {
+  var out = [];
+  var raw = String(kw || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return out;
+  var compact = raw.replace(/\s+/g, '');
+  if (compact) out.push(compact);
+  if (raw !== compact) out.push(raw);
+  if (/\s/.test(raw)) {
+    var parts = raw.split(' ');
+    for (var i = 0; i < parts.length; i += 1) {
+      var p = String(parts[i] || '').trim();
+      if (p && out.indexOf(p) < 0) out.push(p);
+    }
+  }
+  return out;
+}
+
+// 带空格的关键词命中 OR 匹配时，只保留同时包含所有词的结果
+function filterByTokens(items, kw) {
+  if (!/\s/.test(String(kw || ''))) return items;
+  var tokens = String(kw).toLowerCase().split(/\s+/);
+  var out = [];
+  for (var i = 0; i < (items || []).length; i += 1) {
+    var n = String(items[i].name || '').toLowerCase();
+    var ok = true;
+    for (var k = 0; k < tokens.length; k += 1) {
+      if (tokens[k] && n.indexOf(tokens[k]) < 0) { ok = false; break; }
+    }
+    if (ok) out.push(items[i]);
+  }
+  return out;
+}
+
+// 搜索请求链：m3u8 专属 XML → 全量 XML → JSON（任一步拿到结果即返回）
+function searchApi(query) {
+  var d = fetchM3u8(query, SEARCH_TIMEOUT);
+  if (d.ok && d.items.length) return d;
+  var x = fetchXml(query, SEARCH_FALLBACK_TIMEOUT);
+  if (x.ok && x.items.length) return x;
+  var j = fetchJson(query, SEARCH_FALLBACK_TIMEOUT);
+  if (j.ok && j.items.length) return j;
+  if (d.ok) return d;
+  if (x.ok) return x;
+  if (j.ok) return j;
+  return emptyData();
+}
+
 function search(key, quick, pg) {
   var page = Number(pg) || 1;
   var kw = String(key || '').trim();
   if (!kw) return JSON.stringify({ list: [], page: 1, pagecount: 1, total: 0 });
-  var data = api('wd=' + enc(kw) + '&pg=' + page);
+  var variants = keywordVariants(kw);
+  var data = emptyData();
+  for (var i = 0; i < variants.length; i += 1) {
+    var cur = searchApi('wd=' + enc(variants[i]) + '&pg=' + page);
+    if (cur && cur.items && cur.items.length) {
+      var items = filterByTokens(cur.items, variants[i]);
+      if (items.length) {
+        cur.items = items;
+        data = cur;
+        break;
+      }
+    }
+    if (!data || !data.items || !data.items.length) data = cur;
+  }
   return JSON.stringify({
     list: toCards(data.items),
     page: data.page || page,
