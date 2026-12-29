@@ -1,21 +1,25 @@
-// 光影TV / 麦田影院 —— 发布页域名发现 + 应急代理 Worker
+// 光影TV / 麦田影院 + 追影 —— 发布页域名发现 + 应急代理 Worker
 // 部署：Cloudflare Workers，自定义域名绑定 url.521986.xyz
 // 接口：
-//   GET  /               -> {"site":"mtyy","url":"https://www.mtyy1.cc","ts":...,"stale":false}
+//   GET  /               -> {"site":"mtyy","url":"https://www.mtyy2.cc","ts":...,"stale":false}
 //   GET  /mtyy           -> 同上（mtyy9-spider.js 默认调用 http://url.521986.xyz/mtyy）
-//   GET  /debug/mtyy     -> 发布页候选列表 + 逐个探测结果，便于排查线路故障
-//   ANY  /mtyy/<原站路径> -> 应急代理转发（Spider 直连失败时的兜底通道）
+//   GET  /zhuiying       -> 追影当前可用域名；Worker 出口受限时返回全量候选 + unverified:true
+//   GET  /debug/<site>   -> 发布页候选列表 + 逐个探测结果（含失败响应体片段）
+//   ANY  /<site>/<原站路径> -> 应急代理转发（Spider 直连失败时的兜底通道）
 //   ANY  /zyku/<原站路径> -> 神马资源 https://api.1080zyku.com 直通代理（该域名国内 DNS 污染，App 无法直连）
 //   ANY  /lz/<原站路径>   -> 量子资源 https://cj.lziapi.com 直通代理（同上）
 //   GET  /debug/static   -> 探测 zyku / lz 上游可达性
 //
 // 相比原版完善：
 //   1. 先剥离 HTML 注释，避免把发布页注释掉的开关域名（mtyy1.cc / mtyy9.cc）当成候选
-//   2. 存活校验不只判 <400，而是读取前 64KB 验证「麦田影院」与「/voddetail/」，挡掉 Cloudflare 502 / 假 200
+//   2. 存活校验不只判 <400，而是读取前 64KB 验证站点特征串，挡掉 Cloudflare 502 / 假 200
 //   3. 按优先级分批并发探测（4 个一批），兼顾优先级确定性与速度，单请求 6 秒超时
 //   4. TTL 从 30 分钟降到 8 分钟；探测全失败时沿用 stale 缓存（24 小时内）而不是直接 500
-//   5. 代理转发删除 content-encoding/content-length/transfer-encoding，保留 Set-Cookie 并重写 Path，
+//   5. fallbackOnProbeFail 站点（追影）在全部探测失败且无缓存时返回全量候选供客户端自行测活
+//   6. 代理转发删除 content-encoding/content-length/transfer-encoding，保留 Set-Cookie 并重写 Path，
 //      3xx 重写 Location 回 Worker 路径，POST 加 duplex:'half'，上游 5xx 自动刷新域名重试一次
+//   7. 新增 /zyku、/lz 固定上游直通代理，解决神马/量子采集接口域名国内 DNS 污染导致 App 无内容的问题
+//   8. /<site>/ 带尾斜杠时走代理首页而不是返回域名 JSON，避免 Spider 代理兜底拿到 JSON
 
 const SITES = {
   mtyy: {
@@ -26,6 +30,21 @@ const SITES = {
     excludeHosts: ['mtyy.tv'],
     signature: ['麦田影院', '/voddetail/'],
   },
+  zhuiying: {
+    name: '追影',
+    publishUrl: 'https://www.zhuiying.vip/',
+    domainPattern: /(?:www\.)?zhuiying\d+\.(?:cc|com)/i,
+    preferredText: '', // 最快线路由发布页 JS 测速动态决定，HTML 无静态标记；按域名数字越小越优先
+    excludeHosts: ['www.zhuiying.vip', 'zhuiying.vip'],
+    signature: ['追影', '/vodtype/'], // 6 个候选首页前 64KB 均命中
+    fallbackOnProbeFail: true,        // Worker 出口被 520 时返回全量候选，交给客户端测活
+  },
+};
+
+// 固定上游直通代理（域名国内被 DNS 污染，App 直连不通，经 Worker 转发）
+const STATIC_SITES = {
+  zyku: { name: '神马资源', base: 'https://api.1080zyku.com' },
+  lz: { name: '量子资源', base: 'https://cj.lziapi.com' },
 };
 
 const CACHE_TTL = 8 * 60 * 1000;           // 正常缓存 8 分钟
@@ -33,12 +52,6 @@ const STALE_TTL = 24 * 60 * 60 * 1000;     // 全失败时 stale 兜底上限
 const PROBE_TIMEOUT = 6000;                // 单个候选探测超时
 const PROBE_BATCH = 4;                     // 每批并发数
 const STATIC_TIMEOUT = 20000;              // 静态代理上游超时（采集接口偶发 5~15s 慢响应）
-
-// 固定上游直通代理（域名国内被 DNS 污染，App 直连不通，经 Worker 转发）
-const STATIC_SITES = {
-  zyku: { name: '神马资源', base: 'https://api.1080zyku.com' },
-  lz: { name: '量子资源', base: 'https://cj.lziapi.com' },
-};
 
 const CACHE = new Map(); // siteKey -> { url, ts, candidates, details }
 
@@ -83,7 +96,7 @@ function extractCandidates(html, site) {
     if (site.excludeHosts.includes(host)) continue;
 
     // 优先级：最快线路 > 域名数字越小越优先 > 其他
-    const isPref = text.includes(site.preferredText);
+    const isPref = site.preferredText && text.includes(site.preferredText);
     const numMatch = host.match(/(\d+)/);
     const num = numMatch ? parseInt(numMatch[1], 10) : 99;
     const priority = isPref ? 0 : num;
@@ -93,8 +106,8 @@ function extractCandidates(html, site) {
     }
   }
 
-  // 兜底：扫描整页文本，兼容 data-href / JS 跳转等非标准链接
-  const hostRe = /(?:www\.)?mtyy\d+\.(?:cc|com)/gi;
+  // 兜底：扫描整页文本，兼容 data-href / JS 跳转等非标准链接（跟随各站点自己的域名规则）
+  const hostRe = new RegExp(site.domainPattern.source, 'gi');
   const seen = new Set(map.keys());
   while ((m = hostRe.exec(clean)) !== null) {
     const host = m[0].toLowerCase();
@@ -149,7 +162,9 @@ async function probeAlive(base, site) {
       signal: ctrl.signal,
     });
     if (res.status < 200 || res.status >= 400) {
-      return { ok: false, reason: 'HTTP ' + res.status };
+      let body = '';
+      try { body = (await res.text()).replace(/\s+/g, ' ').slice(0, 160); } catch {}
+      return { ok: false, reason: 'HTTP ' + res.status + (body ? ' | ' + body : '') };
     }
     // 关键：只判状态码会把 Cloudflare 502 / 网关错误页误判为可用
     const head = await readHead(res, 65536);
@@ -188,7 +203,7 @@ async function pickAlive(candidates, site) {
   return { winner: '', details };
 }
 
-// ---------- 获取最新可用域名（stale 兜底）----------
+// ---------- 获取最新可用域名（stale / 全量候选兜底）----------
 async function getLatest(siteKey, force) {
   const site = SITES[siteKey];
   if (!site) throw new Error('未知站点: ' + siteKey);
@@ -225,6 +240,7 @@ async function getLatest(siteKey, force) {
     throw new Error('发布页没有可用的候选域名');
   }
 
+  const allUrls = candidates.map((c) => c.url);
   const { winner, details } = await pickAlive(candidates, site);
   console.log(`[${siteKey}] 选中: ${winner || '无'}`);
 
@@ -232,14 +248,39 @@ async function getLatest(siteKey, force) {
     CACHE.set(siteKey, {
       url: winner,
       ts: now,
-      candidates: candidates.map((c) => c.url),
+      candidates: allUrls,
       details,
     });
-    return { site: siteKey, url: winner, ts: now, stale: false, candidates: candidates.map((c) => c.url) };
+    return { site: siteKey, url: winner, ts: now, stale: false, candidates: allUrls };
   }
 
+  // 全失败：24 小时内的旧缓存优先
   if (cached && now - cached.ts < STALE_TTL) {
-    return { site: siteKey, url: cached.url, ts: cached.ts, stale: true, reason: '全部候选探测失败', details };
+    return {
+      site: siteKey,
+      url: cached.url,
+      ts: cached.ts,
+      stale: true,
+      reason: '全部候选探测失败',
+      candidates: cached.candidates || allUrls,
+      details,
+    };
+  }
+
+  // 无缓存 + 配置了降级：返回全量候选，由客户端自行测活
+  if (site.fallbackOnProbeFail) {
+    return {
+      site: siteKey,
+      url: allUrls[0],       // 兼容只读 url 的旧 Spider
+      urls: allUrls,         // 全量候选（按优先级排序）
+      ts: now,
+      stale: true,
+      unverified: true,      // 标明 Worker 未能验活
+      reason: '全部候选探测失败(Worker 出口受限)，返回全量候选供客户端自行测活',
+      publishUrl: site.publishUrl,
+      candidates: allUrls,
+      details,
+    };
   }
   throw new Error('所有候选域名均不可用');
 }
@@ -309,7 +350,8 @@ async function doProxy(request, siteKey, forceRefresh) {
   }
   rh.set('Cache-Control', 'no-store');
   rh.set('Access-Control-Allow-Origin', '*');
-  rh.set('X-Mtyy-Resolved-Host', target.host);
+  rh.set('X-Resolved-Host', target.host);
+  rh.set('X-Mtyy-Resolved-Host', target.host); // 兼容原版 Spider
 
   // Set-Cookie 逐条保留，Path 改到 /<siteKey>/ 下
   const cookies = typeof resp.headers.getSetCookie === 'function'
@@ -423,13 +465,18 @@ export default {
         const html = await res.text();
         const candidates = extractCandidates(html, site);
         const { winner, details } = await pickAlive(candidates, site);
-        return json({ publishUrl: site.publishUrl, selected: winner, candidates: candidates.map((c) => c.url), details });
+        return json({
+          publishUrl: site.publishUrl,
+          selected: winner,
+          candidates: candidates.map((c) => c.url),
+          details,
+        });
       } catch (e) {
         return json({ error: e.message }, 500);
       }
     }
 
-    // /zyku/... 或 /lz/...：固定上游直通代理
+    // /zyku/... 或 /lz/...：固定上游直通代理（神马 / 量子采集接口）
     if (siteKey && STATIC_SITES[siteKey]) {
       try {
         return await proxyStatic(request, siteKey);
