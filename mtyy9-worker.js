@@ -19,6 +19,7 @@
 //   6. 代理转发删除 content-encoding/content-length/transfer-encoding，保留 Set-Cookie 并重写 Path，
 //      3xx 重写 Location 回 Worker 路径，POST 加 duplex:'half'，上游 5xx 自动刷新域名重试一次
 //   7. 新增 /zyku、/lz 固定上游直通代理，解决神马/量子采集接口域名国内 DNS 污染导致 App 无内容的问题
+//      （神马上游只输出 XML rss 5.1，/debug/static 同时识别 XML 与 JSON）
 //   8. /<site>/ 带尾斜杠时走代理首页而不是返回域名 JSON，避免 Spider 代理兜底拿到 JSON
 
 const SITES = {
@@ -51,7 +52,7 @@ const CACHE_TTL = 8 * 60 * 1000;           // 正常缓存 8 分钟
 const STALE_TTL = 24 * 60 * 60 * 1000;     // 全失败时 stale 兜底上限
 const PROBE_TIMEOUT = 6000;                // 单个候选探测超时
 const PROBE_BATCH = 4;                     // 每批并发数
-const STATIC_TIMEOUT = 20000;              // 静态代理上游超时（采集接口偶发 5~15s 慢响应）
+const STATIC_TIMEOUT = 25000;              // 静态代理上游超时（采集接口偶发 5~20s 慢响应）
 
 const CACHE = new Map(); // siteKey -> { url, ts, candidates, details }
 
@@ -424,12 +425,18 @@ async function probeStatic(siteKey) {
       signal: ctrl.signal,
     });
     const text = await res.text();
+    // 神马接口只输出 XML（rss 5.1），量子输出 JSON，两种都算有效数据
     let ok = false;
+    let format = 'unknown';
     try {
       const j = JSON.parse(text);
       ok = !!(j && (j.code === 1 || (j.list && j.list.length)));
-    } catch {}
-    return { ok: res.ok && ok, status: res.status, size: text.length, head: text.slice(0, 120) };
+      format = 'json';
+    } catch {
+      ok = /<rss[\s>]/i.test(text) && /<list\s/i.test(text);
+      format = ok ? 'xml' : 'unknown';
+    }
+    return { ok: res.ok && ok, status: res.status, size: text.length, format, head: text.slice(0, 120) };
   } catch (e) {
     return { ok: false, error: e && e.name === 'AbortError' ? '超时' : (e && e.message) || '未知错误' };
   } finally {

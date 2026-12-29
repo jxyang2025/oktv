@@ -19,8 +19,10 @@ var API_BASES = [
 var PAGE_REFERER = 'https://cj.lziapi.com/';
 var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 var REQ_TIMEOUT = 12000;
-var PROXY_TIMEOUT = 18000;
-var BASE_FAIL_TTL = 5 * 60 * 1000;
+var PROXY_TIMEOUT = 15000;
+var PROXY_FAIL_TTL = 30 * 1000;   // 代理偶发抖动：短冷却，避免一次超时丢 5 分钟
+var DIRECT_FAIL_TTL = 5 * 60 * 1000;
+var DIRECT_TIMEOUT = 5000;        // 直连在国内被 DNS 污染，只做快速兜底
 var BASE_FAIL = {};
 var MEM_TTL = 60 * 1000;
 var HOME_TTL = 5 * 60 * 1000;
@@ -84,18 +86,25 @@ function isApiData(d) {
   return String(d.code) === '1';
 }
 
+function tryBase(b, query) {
+  var txt = httpGet(b.url + '?' + query, PAGE_REFERER, b.proxy ? PROXY_TIMEOUT : DIRECT_TIMEOUT);
+  if (!txt) return null;
+  var d = null;
+  try { d = JSON.parse(txt); } catch (e) {}
+  if (!isApiData(d)) return null;
+  return d;
+}
+
 function getJson(query) {
   var now = Date.now();
   var i;
   for (i = 0; i < API_BASES.length; i += 1) {
     var b = API_BASES[i];
+    var ttl = b.proxy ? PROXY_FAIL_TTL : DIRECT_FAIL_TTL;
     var fts = BASE_FAIL[b.url];
-    if (fts && now - fts < BASE_FAIL_TTL) continue;
-    var txt = httpGet(b.url + '?' + query, PAGE_REFERER, b.proxy ? PROXY_TIMEOUT : REQ_TIMEOUT);
-    if (!txt) { BASE_FAIL[b.url] = now; continue; }
-    var d = null;
-    try { d = JSON.parse(txt); } catch (e) {}
-    if (!isApiData(d)) { BASE_FAIL[b.url] = now; continue; }
+    if (fts && now - fts < ttl) continue;
+    var d = tryBase(b, query);
+    if (!d) { BASE_FAIL[b.url] = now; continue; }
     delete BASE_FAIL[b.url];
     return d;
   }
@@ -104,8 +113,10 @@ function getJson(query) {
 
 function getJsonRetry(query) {
   var d = getJson(query);
-  if (!d) d = getJson(query);
-  return d;
+  if (d) return d;
+  // 代理偶发超时：清掉冷却再试一次（直连基本不可用，优先恢复代理通道）
+  delete BASE_FAIL[API_BASES[0].url];
+  return getJson(query);
 }
 
 // ---------- 分类（动态解析 class 数组） ----------
@@ -261,7 +272,7 @@ function homeData() {
       if (o && o.data && o.ts && now - o.ts < HOME_TTL) return o.data;
     } catch (e) {}
   }
-  var data = api('ac=detail&pg=1', HOME_TTL);
+  var data = api('ac=list&pg=1', HOME_TTL);
   if (data && data.items && data.items.length) {
     saveLocal('home', JSON.stringify({ ts: now, data: data }));
   }
@@ -377,9 +388,10 @@ function category(tid, pg, filter, extend) {
       }
     }
   }
-  var data = api('ac=detail&t=' + enc(typeId) + '&pg=' + page);
+  // 列表用 ac=list（约 13KB / 2s），ac=detail 单页 1MB+ / 3~7s，只用于详情
+  var data = api('ac=list&t=' + enc(typeId) + '&pg=' + page);
   if (!data.items || !data.items.length) {
-    var alt = api('ac=list&t=' + enc(typeId) + '&pg=' + page);
+    var alt = api('ac=detail&t=' + enc(typeId) + '&pg=' + page);
     if (alt && alt.items && alt.items.length) data = alt;
   }
   return JSON.stringify({
@@ -438,13 +450,37 @@ function detail(id) {
   return JSON.stringify({ list: [vod] });
 }
 
+function keywordVariants(kw) {
+  var out = [];
+  var raw = String(kw || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return out;
+  var compact = raw.replace(/\s+/g, '');
+  if (compact && compact !== raw) out.push(compact);
+  out.push(raw);
+  if (/\s/.test(raw)) {
+    var parts = raw.split(' ');
+    for (var i = 0; i < parts.length; i += 1) {
+      var p = String(parts[i] || '').trim();
+      if (p && out.indexOf(p) < 0) out.push(p);
+    }
+  }
+  return out;
+}
+
 function search(key, quick, pg) {
   var page = Number(pg) || 1;
   var kw = String(key || '').trim();
   if (!kw) return JSON.stringify({ list: [], page: 1, pagecount: 1, total: 0 });
-  var data = api('ac=detail&wd=' + enc(kw) + '&pg=' + page);
+  var variants = keywordVariants(kw);
+  var data = null;
+  for (var i = 0; i < variants.length; i += 1) {
+    var cur = api('ac=list&wd=' + enc(variants[i]) + '&pg=' + page);
+    if (cur && cur.items && cur.items.length) { data = cur; break; }
+    if (!data) data = cur;
+  }
+  if (!data) data = { items: [], page: page, pagecount: 1, total: 0 };
   if (!data.items || !data.items.length) {
-    var alt = api('ac=list&wd=' + enc(kw) + '&pg=' + page);
+    var alt = api('ac=detail&wd=' + enc(kw) + '&pg=' + page);
     if (alt && alt.items && alt.items.length) data = alt;
   }
   return JSON.stringify({

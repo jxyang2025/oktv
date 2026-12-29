@@ -2,11 +2,13 @@
 // 用法：订阅配置 sites[] 增加一条
 //   {"key":"shenma","name":"神马","type":3,"api":"https://<托管地址>/shenma-spider.js","searchable":1,"changeable":1}
 // 语法基线：ES2015，适配 QuickJS（不用 ?. / ?? / async / Promise）
-// 数据源：苹果CMS采集接口 https://api.1080zyku.com/api.php/provide/vod/
+// 数据源：https://api.1080zyku.com/api.php/provide/vod/
 //   - 该域名在国内被 DNS 污染，App 直连不通：优先走自有 Worker 代理（https://url.521986.xyz/zyku/），
 //     失败再回退直连；代理失败冷却 5 分钟，避免每次请求都卡超时
-//   - 分类：运行时从接口 ac=list 的 class 数组动态生成（12 小时缓存），不写死分类 ID
-//   - 线路：zykyun + 1080zyk，m3u8 直链线路自动排前，其余线路尝试从播放页提取 m3u8
+//   - 该接口只输出 XML（rss 5.1）：ac=list 给列表（无封面），ac=videolist&ids= 给详情（封面 + dl/dd 线路）
+//     代码同时兼容 JSON 输出，按响应首字符自动识别
+//   - 分类：XML 的 <class><ty id> 没有父级字段，按名称归并成 电影 / 剧集 / 综艺 / 动漫 / 短剧 五组 + 类型筛选
+//   - 线路：1080zyk 为 m3u8 直链（排前），zykyun 为分享页，播放时从分享页提取 m3u8
 //   - 过滤：屏蔽 福利 / 倫理片 / 擦边剧 等成人分类，列表/搜索/详情统一过滤
 
 var SITE = 'shenma';
@@ -19,8 +21,10 @@ var API_BASES = [
 var PAGE_REFERER = 'https://www.1080zyku.com/';
 var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 var REQ_TIMEOUT = 12000;
-var PROXY_TIMEOUT = 18000;
-var BASE_FAIL_TTL = 5 * 60 * 1000;
+var PROXY_TIMEOUT = 15000;
+var PROXY_FAIL_TTL = 30 * 1000;   // 代理偶发抖动：短冷却，避免一次超时丢 5 分钟
+var DIRECT_FAIL_TTL = 5 * 60 * 1000;
+var DIRECT_TIMEOUT = 5000;        // 直连在国内被 DNS 污染，只做快速兜底
 var BASE_FAIL = {};
 var MEM_TTL = 60 * 1000;
 var HOME_TTL = 5 * 60 * 1000;
@@ -30,7 +34,18 @@ var CLS_CACHE = null;
 
 var CLASS_BLOCK = ['伦理', '倫理', '福利', '里番', '擦边', '情色', '三级', '写真', '女优', '成人', '禁片', '午夜'];
 var TITLE_BLOCK = /里番|无码|有码|av女优|成人片|情色片|伦理片|福利视频/;
-var NAME_MAP = { '电影片': '电影', '连续剧': '剧集', '综艺片': '综艺', '动漫片': '动漫' };
+
+// 分类归并：接口只给平铺分类，按名称后缀归入 5 个主分类
+var GROUP_DEF = [
+  { key: 'movie', name: '电影' },
+  { key: 'tv', name: '剧集' },
+  { key: 'variety', name: '综艺' },
+  { key: 'anime', name: '动漫' },
+  { key: 'short', name: '短剧' }
+];
+var PARENT_NAMES = { '电影': 1, '连续剧': 1, '综艺': 1, '动漫': 1, '短剧大全': 1 };
+var VARIETY_EXTRA = { '搞笑': 1, '音乐': 1, '影视': 1, '汽车': 1, '体育': 1, '游戏': 1, '时尚': 1, '生活': 1 };
+var NAME_MAP = { '电影片': '电影', '连续剧': '剧集', '综艺片': '综艺', '动漫片': '动漫', '记录片': '纪录片' };
 
 function clean(s) {
   return String(s || '')
@@ -67,7 +82,7 @@ function httpGet(url, referer, timeout) {
       headers: {
         'User-Agent': UA,
         'Referer': referer || PAGE_REFERER,
-        'Accept': 'application/json,text/plain,*/*;q=0.8',
+        'Accept': 'application/json,text/xml,application/xml,text/plain,*/*;q=0.8',
         'Accept-Language': 'zh-CN,zh;q=0.9'
       },
       timeout: timeout || REQ_TIMEOUT
@@ -77,38 +92,167 @@ function httpGet(url, referer, timeout) {
   return '';
 }
 
-function isApiData(d) {
-  if (!d || typeof d !== 'object') return false;
-  if (d.list && typeof d.list === 'object') return true;
-  if (d['class'] && typeof d['class'] === 'object') return true;
-  return String(d.code) === '1';
+// ---------- XML 解析（rss 5.1）----------
+function xmlText(raw) {
+  var t = String(raw || '');
+  var m = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(t);
+  if (m) t = m[1];
+  return clean(t);
 }
 
-function getJson(query) {
+function tagRaw(block, tag) {
+  var re = new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + tag + '>', 'i');
+  var m = re.exec(block);
+  return m ? m[1] : '';
+}
+
+function tagVal(block, tag) {
+  return xmlText(tagRaw(block, tag));
+}
+
+function attrVal(attrs, name) {
+  var re = new RegExp(name + '="([^"]*)"', 'i');
+  var m = re.exec(String(attrs || ''));
+  return m ? m[1] : '';
+}
+
+function normalizeXml(txt) {
+  var out = { items: [], classes: [], page: 1, pagecount: 1, total: 0, xml: true };
+  var lm = /<list\s([^>]*)>/i.exec(txt);
+  if (lm) {
+    out.page = Number(attrVal(lm[1], 'page')) || 1;
+    out.pagecount = Number(attrVal(lm[1], 'pagecount')) || 1;
+    out.total = Number(attrVal(lm[1], 'recordcount')) || 0;
+  }
+  var cm = /<class>([\s\S]*?)<\/class>/i.exec(txt);
+  if (cm) {
+    var tyRe = /<ty\s+id="(\d+)"[^>]*>([\s\S]*?)<\/ty>/gi;
+    var t;
+    while ((t = tyRe.exec(cm[1])) !== null) {
+      var cn = clean(t[2]);
+      if (cn) out.classes.push({ id: String(t[1]), name: cn });
+    }
+  }
+  var vRe = /<video>([\s\S]*?)<\/video>/gi;
+  var m;
+  while ((m = vRe.exec(txt)) !== null) {
+    var b = m[1];
+    var id = String(tagVal(b, 'id')).replace(/[^0-9]/g, '');
+    if (!id) continue;
+    var froms = [], urls = [];
+    var ddRe = /<dd\s+flag="([^"]*)"[^>]*>([\s\S]*?)<\/dd>/gi;
+    var dm;
+    while ((dm = ddRe.exec(b)) !== null) {
+      var content = String(dm[2] || '').replace(/^\s*<!\[CDATA\[/, '').replace(/\]\]>\s*$/, '').trim();
+      if (!content) continue;
+      froms.push(clean(dm[1]) || ('线路' + (froms.length + 1)));
+      urls.push(content);
+    }
+    out.items.push({
+      id: id,
+      type: tagVal(b, 'type'),
+      name: tagVal(b, 'name') || id,
+      pic: tagVal(b, 'pic'),
+      note: tagVal(b, 'note'),
+      year: tagVal(b, 'year'),
+      area: tagVal(b, 'area'),
+      lang: tagVal(b, 'lang'),
+      actor: tagVal(b, 'actor'),
+      director: tagVal(b, 'director'),
+      desc: tagVal(b, 'des'),
+      from: froms.join('$$$'),
+      url: urls.join('$$$')
+    });
+  }
+  return out;
+}
+
+// ---------- JSON 解析（兼容接口若切回 JSON 输出）----------
+function normalizeJson(j) {
+  var out = { items: [], classes: [], page: Number(j.page) || 1, pagecount: Number(j.pagecount) || 1, total: Number(j.total) || 0, xml: false };
+  var arr = j.list || [];
+  for (var i = 0; i < arr.length; i += 1) {
+    var v = arr[i] || {};
+    var id = String(v.vod_id || '').replace(/[^0-9]/g, '');
+    if (!id) continue;
+    out.items.push({
+      id: id,
+      type: clean(v.type_name || ''),
+      name: clean(v.vod_name || '') || id,
+      pic: String(v.vod_pic || ''),
+      note: clean(v.vod_remarks || ''),
+      year: clean(v.vod_year || ''),
+      area: clean(v.vod_area || ''),
+      lang: clean(v.vod_lang || ''),
+      actor: clean(v.vod_actor || ''),
+      director: clean(v.vod_director || ''),
+      desc: clean(v.vod_content || ''),
+      from: String(v.vod_play_from || ''),
+      url: String(v.vod_play_url || '')
+    });
+  }
+  var cls = j['class'] || [];
+  for (i = 0; i < cls.length; i += 1) {
+    var c = cls[i] || {};
+    var cid = String(c.type_id || '');
+    var cname = clean(c.type_name || '');
+    if (cid && cname) out.classes.push({ id: cid, name: cname });
+  }
+  return out;
+}
+
+function isJsonText(s) {
+  return String(s || '').replace(/^\uFEFF/, '').trim().charAt(0) === '{';
+}
+
+function parseAny(txt) {
+  var s = String(txt || '').replace(/^\uFEFF/, '').trim();
+  if (!s) return null;
+  if (s.charAt(0) === '{') {
+    var j = null;
+    try { j = JSON.parse(s); } catch (e) {}
+    if (!j) return null;
+    if (!(j.list || j['class'] || String(j.code) === '1')) return null;
+    return normalizeJson(j);
+  }
+  if (s.indexOf('<rss') >= 0 || s.indexOf('<list') >= 0) {
+    var d = normalizeXml(s);
+    if (!d.items.length && !d.classes.length) return null;
+    return d;
+  }
+  return null;
+}
+
+function tryBase(b, query) {
+  var txt = httpGet(b.url + '?' + query, PAGE_REFERER, b.proxy ? PROXY_TIMEOUT : DIRECT_TIMEOUT);
+  if (!txt) return null;
+  return parseAny(txt);
+}
+
+function fetchData(query) {
   var now = Date.now();
-  var i;
-  for (i = 0; i < API_BASES.length; i += 1) {
+  for (var i = 0; i < API_BASES.length; i += 1) {
     var b = API_BASES[i];
+    var ttl = b.proxy ? PROXY_FAIL_TTL : DIRECT_FAIL_TTL;
     var fts = BASE_FAIL[b.url];
-    if (fts && now - fts < BASE_FAIL_TTL) continue;
-    var txt = httpGet(b.url + '?' + query, PAGE_REFERER, b.proxy ? PROXY_TIMEOUT : REQ_TIMEOUT);
-    if (!txt) { BASE_FAIL[b.url] = now; continue; }
-    var d = null;
-    try { d = JSON.parse(txt); } catch (e) {}
-    if (!isApiData(d)) { BASE_FAIL[b.url] = now; continue; }
+    if (fts && now - fts < ttl) continue;
+    var d = tryBase(b, query);
+    if (!d) { BASE_FAIL[b.url] = now; continue; }
     delete BASE_FAIL[b.url];
     return d;
   }
   return null;
 }
 
-function getJsonRetry(query) {
-  var d = getJson(query);
-  if (!d) d = getJson(query);
-  return d;
+function fetchDataRetry(query) {
+  var d = fetchData(query);
+  if (d) return d;
+  // 代理偶发超时：清掉冷却再试一次（直连基本不可用，优先恢复代理通道）
+  delete BASE_FAIL[API_BASES[0].url];
+  return fetchData(query);
 }
 
-// ---------- 分类（动态解析 class 数组） ----------
+// ---------- 分类归并 ----------
 function isBlockName(name) {
   var s = String(name || '');
   for (var i = 0; i < CLASS_BLOCK.length; i += 1) {
@@ -122,31 +266,34 @@ function shortName(name) {
   return NAME_MAP[s] || s;
 }
 
-function parseClasses(d) {
-  var arr = (d && d['class']) || [];
-  var all = [];
-  var i;
-  for (i = 0; i < arr.length; i += 1) {
-    var c = arr[i] || {};
-    var id = String(c.type_id || '');
-    var name = clean(c.type_name || '');
-    if (!id || !name) continue;
-    if (isBlockName(name)) continue;
-    all.push({ id: id, name: name, pid: String(c.type_pid || '0') });
+function groupKey(name) {
+  var s = String(name || '');
+  if (PARENT_NAMES[s]) return '';
+  if (/短剧|漫剧/.test(s)) return 'short';
+  if (/动漫$/.test(s)) return 'anime';
+  if (/综艺$/.test(s) || VARIETY_EXTRA[s]) return 'variety';
+  if (/^(国产|台湾|韩国|欧美|香港|泰国|日本|海外|新马)剧$/.test(s)) return 'tv'; // 喜剧/漫剧等短剧标签不归剧集
+  if (/片$/.test(s)) return 'movie';
+  return 'short';
+}
+
+function buildClasses(flat) {
+  var groups = {};
+  for (var i = 0; i < flat.length; i += 1) {
+    var c = flat[i];
+    if (!c || !c.id || !c.name) continue;
+    if (isBlockName(c.name)) continue;
+    var k = groupKey(c.name);
+    if (!k) continue;
+    if (!groups[k]) groups[k] = [];
+    groups[k].push({ n: shortName(c.name), v: String(c.id) });
   }
-  var mains = [];
-  for (i = 0; i < all.length; i += 1) {
-    if (all[i].pid === '0' || all[i].pid === '') mains.push(all[i]);
-  }
-  if (!mains.length) mains = all; // 接口未返回 type_pid 时退化为平铺分类
   var out = [];
-  for (i = 0; i < mains.length; i += 1) {
-    var m = mains[i];
-    var kids = [];
-    for (var k = 0; k < all.length; k += 1) {
-      if (all[k].id !== m.id && all[k].pid === m.id) kids.push({ n: shortName(all[k].name), v: all[k].id });
-    }
-    out.push({ id: m.id, name: shortName(m.name), def: kids.length ? kids[0].v : m.id, kids: kids });
+  for (var j = 0; j < GROUP_DEF.length; j += 1) {
+    var g = GROUP_DEF[j];
+    var kids = groups[g.key] || [];
+    if (!kids.length) continue;
+    out.push({ id: g.key, name: g.name, def: kids[0].v, kids: kids });
   }
   return out;
 }
@@ -167,8 +314,8 @@ function ensureClasses(force) {
       } catch (e) {}
     }
   }
-  var d = getJsonRetry('ac=list&pg=1');
-  var list = parseClasses(d);
+  var d = fetchDataRetry('ac=list&pg=1');
+  var list = buildClasses((d && d.classes) || []);
   if (list.length) {
     CLS_CACHE = { ts: now, list: list };
     saveLocal('cls', JSON.stringify(CLS_CACHE));
@@ -187,33 +334,15 @@ function findClass(tid) {
   return null;
 }
 
-// ---------- 解析列表 ----------
-function parseItems(d) {
-  var arr = (d && d.list) || [];
+// ---------- 列表 ----------
+function filterItems(items) {
   var out = [];
-  for (var i = 0; i < arr.length; i += 1) {
-    var v = arr[i] || {};
-    var id = v.vod_id;
-    if (!id) continue;
-    var typeName = clean(v.type_name || '');
-    if (isBlockName(typeName)) continue;
-    var name = clean(v.vod_name || '');
-    if (TITLE_BLOCK.test(name)) continue;
-    out.push({
-      id: String(id),
-      type: typeName,
-      name: name || String(id),
-      pic: String(v.vod_pic || ''),
-      note: clean(v.vod_remarks || ''),
-      year: clean(v.vod_year || ''),
-      area: clean(v.vod_area || ''),
-      lang: clean(v.vod_lang || ''),
-      actor: clean(v.vod_actor || ''),
-      director: clean(v.vod_director || ''),
-      desc: clean(v.vod_content || ''),
-      from: String(v.vod_play_from || ''),
-      url: String(v.vod_play_url || '')
-    });
+  for (var i = 0; i < items.length; i += 1) {
+    var v = items[i];
+    if (!v || !v.id) continue;
+    if (isBlockName(v.type)) continue;
+    if (TITLE_BLOCK.test(v.name)) continue;
+    out.push(v);
   }
   return out;
 }
@@ -240,13 +369,13 @@ function api(query, ttl) {
   var now = Date.now();
   var hit = MEM_CACHE[query];
   if (hit && now - hit.ts < (ttl || MEM_TTL)) return hit.data;
-  var d = getJsonRetry(query);
-  if (!d) return hit ? hit.data : { list: [], page: 1, pagecount: 1, total: 0 };
+  var d = fetchDataRetry(query);
+  if (!d) return hit ? hit.data : { items: [], page: 1, pagecount: 1, total: 0 };
   var data = {
-    items: parseItems(d),
-    page: Number(d.page) || 1,
-    pagecount: Number(d.pagecount) || 1,
-    total: Number(d.total) || 0
+    items: filterItems(d.items || []),
+    page: d.page || 1,
+    pagecount: d.pagecount || 1,
+    total: d.total || 0
   };
   MEM_CACHE[query] = { ts: now, data: data };
   return data;
@@ -261,7 +390,7 @@ function homeData() {
       if (o && o.data && o.ts && now - o.ts < HOME_TTL) return o.data;
     } catch (e) {}
   }
-  var data = api('ac=detail&pg=1', HOME_TTL);
+  var data = api('ac=list&pg=1', HOME_TTL);
   if (data && data.items && data.items.length) {
     saveLocal('home', JSON.stringify({ ts: now, data: data }));
   }
@@ -334,6 +463,24 @@ function play(flag, id, flags) {
   return JSON.stringify({ parse: 1, url: url, header: header });
 }
 
+// ---------- 关键词变体（去空格 / 原词 / 分词）----------
+function keywordVariants(kw) {
+  var out = [];
+  var raw = String(kw || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return out;
+  var compact = raw.replace(/\s+/g, '');
+  if (compact && compact !== raw) out.push(compact);
+  out.push(raw);
+  if (/\s/.test(raw)) {
+    var parts = raw.split(' ');
+    for (var i = 0; i < parts.length; i += 1) {
+      var p = String(parts[i] || '').trim();
+      if (p && out.indexOf(p) < 0) out.push(p);
+    }
+  }
+  return out;
+}
+
 // ---------- Spider 方法 ----------
 function home(filter) {
   var classes = ensureClasses();
@@ -377,11 +524,7 @@ function category(tid, pg, filter, extend) {
       }
     }
   }
-  var data = api('ac=detail&t=' + enc(typeId) + '&pg=' + page);
-  if (!data.items || !data.items.length) {
-    var alt = api('ac=list&t=' + enc(typeId) + '&pg=' + page);
-    if (alt && alt.items && alt.items.length) data = alt;
-  }
+  var data = api('ac=list&t=' + enc(typeId) + '&pg=' + page);
   return JSON.stringify({
     class: [],
     filters: {},
@@ -396,24 +539,19 @@ function detail(id) {
   var m = String(id || '').match(/(\d+)/);
   if (!m) return JSON.stringify({ list: [] });
   var vid = m[1];
-  var data = api('ac=detail&ids=' + vid);
-  var items = data.items || [];
+  // XML 接口必须用 ac=videolist&ids= 才有 pic 与 dl/dd 线路；JSON 接口两者皆可
+  var d = fetchData('ac=videolist&ids=' + vid);
+  if (!d || !d.items || !d.items.length) d = fetchData('ac=detail&ids=' + vid);
+  var items = (d && d.items) || [];
   var v = null;
   for (var i = 0; i < items.length; i += 1) {
     if (items[i].id === vid) { v = items[i]; break; }
   }
-  if (!v && items.length === 1) v = items[0];
+  if (!v && items.length) v = items[0];
   if (!v) return JSON.stringify({ list: [] });
+  if (isBlockName(v.type) || TITLE_BLOCK.test(v.name)) return JSON.stringify({ list: [] });
 
   var lines = splitLines(v);
-  if (!lines.length) {
-    var alt = api('ac=videolist&ids=' + vid);
-    if (alt.items && alt.items.length) {
-      var v2 = alt.items[0];
-      lines = splitLines(v2);
-      if (!v.desc) v.desc = v2.desc;
-    }
-  }
   var froms = [], urls = [];
   for (i = 0; i < lines.length; i += 1) {
     froms.push(lines[i].flag);
@@ -442,11 +580,14 @@ function search(key, quick, pg) {
   var page = Number(pg) || 1;
   var kw = String(key || '').trim();
   if (!kw) return JSON.stringify({ list: [], page: 1, pagecount: 1, total: 0 });
-  var data = api('ac=detail&wd=' + enc(kw) + '&pg=' + page);
-  if (!data.items || !data.items.length) {
-    var alt = api('ac=list&wd=' + enc(kw) + '&pg=' + page);
-    if (alt && alt.items && alt.items.length) data = alt;
+  var variants = keywordVariants(kw);
+  var data = null;
+  for (var i = 0; i < variants.length; i += 1) {
+    var cur = api('ac=list&wd=' + enc(variants[i]) + '&pg=' + page);
+    if (cur && cur.items && cur.items.length) { data = cur; break; }
+    if (!data) data = cur;
   }
+  if (!data) data = { items: [], page: page, pagecount: 1, total: 0 };
   return JSON.stringify({
     list: toCards(data.items || []),
     page: data.page || page,
